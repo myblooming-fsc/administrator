@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+
+<html lang="vi">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Blooming Event - Dashboard</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet"/>
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:'Be Vietnam Pro',sans-serif;
+}
+
+:root{
+    --primary-color:#8B5FBF;
+    --secondary-color:#C9A8E6;
+    --accent-color:#7A4CA4;
+    --light-color:#F8F5FF;
+    --dark-color:#5D3A8C;
+    --success-color:#6BCF7F;
+    --info-color:#4A9DFF;
+    --warning-color:#FFB74D;
+    --text-color:#333344;
+    --text-light:#777788;
+}
+
+body{
+    background:linear-gradient(135deg,#f5f7ff 0%,#f0e8ff 100%);
+    min-height:100vh;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    padding:20px;
+    color:var(--text-color);
+}
+
+.container{
+    width:100%;
+    max-width:1200px;
+}
+
+header{
+    text-align:center;
+    margin-bottom:50px;
+}
+
+.logo{
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    gap:15px;
+    margin-bottom:15px;
+}
+
+.logo-icon{
+    font-size:2.8rem;
+    color:var(--primary-color);
+}
+
+.logo-text h1{
+    font-size:2.5rem;
+    font-weight:700;
+    background:linear-gradient(90deg,var(--primary-color),var(--dark-color));
+    -webkit-background-clip:text;
+    color:transparent;
+}
+
+.logo-text p{
+    color:var(--text-light);
+}
+
+.dashboard-title{
+    text-align:center;
+    margin-bottom:40px;
+}
+
+.dashboard-title h2{
+    color:var(--dark-color);
+    margin-bottom:10px;
+}
+
+.version-grid{
+    display:grid;
+    grid-template-columns:repeat(2,1fr);
+    gap:25px;
+    margin-bottom:35px;
+}
+
+.navigation-grid{
+    display:none;
+    grid-template-columns:repeat(4,1fr);
+    gap:25px;
+    margin-top:30px;
+}
+
+.navigation-grid.show{
+    display:grid;
+    animation:fade .3s ease;
+}
+
+@keyframes fade{
+    from{opacity:0;transform:translateY(15px);}
+    to{opacity:1;transform:none;}
+}
+
+.nav-card{
+    text-decoration:none;
+    background:white;
+    border-radius:20px;
+    overflow:hidden;
+    box-shadow:0 8px 25px rgba(0,0,0,.08);
+    transition:.3s;
+    height:220px;
+    display:flex;
+}
+
+.nav-card:hover{
+    transform:translateY(-10px);
+    box-shadow:0 15px 35px rgba(0,0,0,.12);
+}
+
+.card-header{
+    width:100%;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    padding:25px;
+}
+
+.card-icon{
+    font-size:3rem;
+    color:white;
+    margin-bottom:20px;
+}
+
+.card-header h3{
+    color:white;
+    text-align:center;
+    line-height:1.4;
+}
+
+.admin-color{
+    background:linear-gradient(135deg,var(--primary-color),var(--dark-color));
+}
+.order-color{
+    background:linear-gradient(135deg,var(--info-color),#3A7BD5);
+}
+.qr-color{
+    background:linear-gradient(135deg,var(--success-color),#2E8B57);
+}
+.ticket-color{
+    background:linear-gradient(135deg,var(--warning-color),#E68A2E);
+}
+
+.toggle-btn{
+    display:block;
+    margin:0 auto;
+    border:none;
+    cursor:pointer;
+    padding:15px 35px;
+    border-radius:50px;
+    font-size:16px;
+    font-weight:600;
+    background:linear-gradient(135deg,var(--primary-color),var(--dark-color));
+    color:#fff;
+    transition:.3s;
+}
+
+.toggle-btn:hover{
+    transform:translateY(-3px);
+}
+
+.loading-overlay{
+    position:fixed;
+    inset:0;
+    background:rgba(255,255,255,.92);
+    display:none;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    z-index:999;
+}
+
+.spinner{
+    width:50px;
+    height:50px;
+    border:5px solid rgba(139,95,191,.2);
+    border-top:5px solid var(--primary-color);
+    border-radius:50%;
+    animation:spin 1s linear infinite;
+    margin-bottom:20px;
+}
+
+@keyframes spin{
+    to{transform:rotate(360deg);}
+}
+
+footer{
+    margin-top:60px;
+    text-align:center;
+    color:var(--text-light);
+}
+
+.version{
+    display:inline-block;
+    margin-top:10px;
+    padding:5px 14px;
+    border-radius:20px;
+    background:#eee4ff;
+    color:var(--primary-color);
+}
+
+@media(max-width:1000px){
+    .navigation-grid{
+        grid-template-columns:repeat(2,1fr);
+    }
+}
+
+@media(max-width:700px){
+
+    .version-grid,
+    .navigation-grid{
+        grid-template-columns:1fr;
+    }
+
+    .nav-card{
+        height:180px;
+    }
+
+}
+</style>
+</head>
+<body>
+<div class="loading-overlay" id="loading">
+<div class="spinner"></div>
+<p>Đang chuyển hướng...</p>
+</div>
+<div class="container">
+<header>
+<div class="logo"><div style="display:flex;flex-direction:column;align-items:center;"><img src="https://adminfscblooming.byethost5.com/Logo%20(1).PNG" style="height:90px;display:block;margin:0 auto 15px;"/><div class="logo-text"><h1>Blooming Event</h1><p>Hệ thống quản trị sự kiện</p></div></div></div>
+</header>
+<div class="dashboard-title">
+<h2>Chọn phiên bản</h2>
+<p>Vui lòng chọn hệ thống phù hợp</p>
+</div>
+<div class="version-grid">
+<a class="nav-card admin-color" href="web.html">
+<div class="card-header">
+<div class="card-icon">
+<i class="fas fa-laptop"></i>
+</div>
+<h3>Web<br/><small>Laptop</small></h3>
+</div>
+</a>
+<a class="nav-card order-color" href="mobile.html">
+<div class="card-header">
+<div class="card-icon">
+<i class="fas fa-mobile-screen"></i>
+</div>
+<h3>Mobile<br/><small>Điện thoại</small></h3>
+</div>
+</a>
+</div>
+<button class="toggle-btn" id="toggleBtn">
+Sử dụng phân trang
+</button>
+<div class="navigation-grid" id="menu">
+<a class="nav-card admin-color" href="admin.html">
+<div class="card-header">
+<div class="card-icon">
+<i class="fas fa-gears"></i>
+</div>
+<h3>Quản lý hệ thống</h3>
+</div>
+</a>
+<a class="nav-card order-color" href="order.html">
+<div class="card-header">
+<div class="card-icon">
+<i class="fas fa-coffee"></i>
+</div>
+<h3>Hệ thống Order</h3>
+</div>
+</a>
+<a class="nav-card qr-color" href="check-in.html">
+<div class="card-header">
+<div class="card-icon">
+<i class="fas fa-qrcode"></i>
+</div>
+<h3>Hệ thống Check-in</h3>
+</div>
+</a>
+<a class="nav-card ticket-color" href="ticket.html">
+<div class="card-header">
+<div class="card-icon">
+<i class="fas fa-ticket-alt"></i>
+</div>
+<h3>Hệ thống bán vé</h3>
+</div>
+</a>
+</div>
+<footer>
+<p>Blooming Event Admin Dashboard © 2026</p>
+<div class="version">Phiên bản 2.1.0</div>
+</footer>
+</div>
+<script>
+
+const menu=document.getElementById("menu");
+const btn=document.getElementById("toggleBtn");
+const loading=document.getElementById("loading");
+
+btn.onclick=()=>{
+    menu.classList.toggle("show");
+    btn.textContent=menu.classList.contains("show")
+        ?"Ẩn phân trang"
+        :"Sử dụng phân trang";
+};
+
+document.querySelectorAll("a.nav-card").forEach(card=>{
+    card.addEventListener("click",function(e){
+
+        const href=this.href;
+
+        e.preventDefault();
+
+        loading.style.display="flex";
+
+        setTimeout(()=>{
+            location.href=href;
+        },500);
+
+    });
+});
+
+</script>
+</body>
+</html>

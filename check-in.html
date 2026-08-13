@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>BLOOMING MINISHOW · Check‑in</title>
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js">
+    </script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js">
+    </script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js">
+    </script>
+    <style>
+        /* ===== Toàn bộ style (giữ nguyên như bản trước) ===== */
+        :root {
+            --primary: #6d28d9;
+            --primary-light: #8b5cf6;
+            --primary-dark: #5b21b6;
+            --secondary: #ec4899;
+            --success: #059669;
+            --danger: #dc2626;
+            --warn: #d97706;
+            --bg-body: #f1f5f9;
+            --bg-card: #ffffff;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #94a3b8;
+            --border-color: #e2e8f0;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Be Vietnam Pro', system-ui, sans-serif;
+            background: var(--bg-body);
+            color: var(--text-primary);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        @media (min-width:768px) { body { padding: 32px; } }
+        /* Toast */
+        .toast-container { position: fixed; top: 24px; right: 24px; z-index: 9999; width: 380px; max-width: calc(100% - 48px); pointer-events: none; }
+        .toast-container .toast { pointer-events: auto; background: rgba(255,255,255,0.96); border-radius: 14px; padding: 16px 20px; display: flex; align-items: flex-start; gap: 14px; box-shadow: 0 12px 48px rgba(0,0,0,0.18); border: 1px solid rgba(0,0,0,0.04); animation: toastSlide .35s cubic-bezier(0.16,1,0.3,1); backdrop-filter: blur(8px); margin-bottom: 8px; }
+        @keyframes toastSlide { 0% { transform: translateX(60px) scale(0.94); opacity: 0; } 100% { transform: translateX(0) scale(1); opacity: 1; } }
+        .toast-icon { font-size: 1.3rem; flex-shrink: 0; margin-top: 2px; }
+        .toast-success .toast-icon { color: var(--success); }
+        .toast-error .toast-icon { color: var(--danger); }
+        .toast-warning .toast-icon { color: var(--warn); }
+        .toast-info .toast-icon { color: #3b82f6; }
+        .toast-content { flex: 1; min-width: 0; }
+        .toast-title { font-weight: 700; font-size: 0.92rem; color: var(--text-primary); }
+        .toast-msg { font-size: 0.82rem; color: var(--text-secondary); margin-top: 2px; line-height: 1.4; }
+        .toast-close { background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; font-size: 0.85rem; flex-shrink: 0; margin-top: 2px; }
+        .toast-close:hover { color: var(--text-primary); }
+        /* Loading */
+        .loading-overlay { position: fixed; inset: 0; background: rgba(15,23,42,0.55); backdrop-filter: blur(4px); display: none; justify-content: center; align-items: center; z-index: 9998; }
+        .loading-overlay.active { display: flex; }
+        .spinner { width: 44px; height: 44px; border: 4px solid rgba(255,255,255,0.2); border-top-color: var(--primary-light); border-radius: 50%; animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        /* Cards */
+        .card { background: var(--bg-card); border-radius: 18px; box-shadow: 0 4px 24px rgba(0,0,0,0.06); border: 1px solid var(--border-color); overflow: hidden; margin-bottom: 20px; }
+        .card-head { padding: 18px 24px; border-bottom: 1px solid var(--border-color); background: #fafcff; }
+        .card-body { padding: 24px; }
+        @media (max-width:480px) { .card-head { padding: 14px 16px; } .card-body { padding: 16px; } }
+        .card-title { font-weight: 700; font-size: 1.05rem; color: var(--text-primary); display: flex; align-items: center; gap: 8px; }
+        .card-title i { color: var(--primary-light); }
+        .text-gradient { background: linear-gradient(135deg, var(--primary-light), var(--secondary)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .header-accent { height: 4px; background: linear-gradient(90deg, var(--primary-light), var(--secondary), var(--primary-light)); border-radius: 0 0 4px 4px; }
+        /* Form */
+        .form-label { display: block; font-weight: 600; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 5px; letter-spacing: 0.01em; }
+        .form-control { width: 100%; padding: 10px 14px; background: #f8fafc; border: 1.5px solid var(--border-color); border-radius: 10px; color: var(--text-primary); font-size: 0.92rem; font-family: inherit; transition: all 0.2s; }
+        .form-control:focus { outline: none; border-color: var(--primary-light); box-shadow: 0 0 0 4px rgba(139,92,246,0.12); background: #ffffff; }
+        .form-control::placeholder { color: var(--text-muted); }
+        .form-group { margin-bottom: 16px; }
+        /* Buttons */
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 22px; border-radius: 10px; font-weight: 600; font-size: 0.85rem; font-family: inherit; border: none; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+        @media (max-width:480px) { .btn { padding: 8px 16px; font-size: 0.78rem; white-space: normal; } }
+        .btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.10); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
+        .btn-primary { background: linear-gradient(135deg, var(--primary), var(--primary-dark)); color: #fff; }
+        .btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, var(--primary-dark), var(--primary)); }
+        .btn-success { background: var(--success); color: #fff; }
+        .btn-success:hover:not(:disabled) { background: #047857; }
+        .btn-danger { background: var(--danger); color: #fff; }
+        .btn-danger:hover:not(:disabled) { background: #b91c1c; }
+        .btn-warning { background: var(--warn); color: #fff; }
+        .btn-warning:hover:not(:disabled) { background: #b45309; }
+        .btn-outline { background: transparent; border: 1.5px solid var(--border-color); color: var(--text-secondary); }
+        .btn-outline:hover:not(:disabled) { border-color: var(--primary-light); color: var(--primary); background: rgba(139,92,246,0.06); }
+        .btn-sm { padding: 6px 14px; font-size: 0.75rem; border-radius: 8px; }
+        .btn-xs { padding: 4px 10px; font-size: 0.7rem; }
+        /* Badge */
+        .status-badge { font-size: 0.7rem; padding: 3px 12px; border-radius: 30px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; }
+        .badge-success { background: #d1fae5; color: #065f46; }
+        .badge-warning { background: #fef3c7; color: #92400e; }
+        .badge-danger { background: #fee2e2; color: #991b1b; }
+        .badge-info { background: #dbeafe; color: #1e40af; }
+        /* Scanner */
+        .scanner-container { background: #f8fafc; border-radius: 12px; padding: 12px; text-align: center; border: 2px solid var(--border-color); position: relative; overflow: hidden; min-height: 280px; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: border-color 0.3s; }
+        .scanner-container.active { border-color: var(--primary-light); }
+        .scanner-container #reader { width: 100%; max-width: 420px; margin: 0 auto; border-radius: 10px; overflow: hidden; position: relative; }
+        .scanner-container #reader video { border-radius: 10px; width: 100% !important; height: auto !important; }
+        .scanner-placeholder { color: var(--text-muted); font-size: 1rem; padding: 20px; }
+        .scanner-placeholder i { font-size: 3rem; color: #d1d5db; margin-bottom: 12px; display: block; }
+        .scanner-status { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px; border-radius: 30px; font-size: 0.8rem; font-weight: 600; background: rgba(5,150,105,0.10); color: var(--success); border: 1px solid rgba(5,150,105,0.25); }
+        .scanner-status .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); animation: pulse-dot 1.4s ease-in-out infinite; }
+        @keyframes pulse-dot { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(0.8); } }
+        .scanner-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; border-radius: 10px; overflow: hidden; }
+        .ripple-dot { position: absolute; border-radius: 50%; background: var(--success); width: 16px; height: 16px; transform: translate(-50%, -50%); pointer-events: none; z-index: 11; box-shadow: 0 0 30px rgba(5,150,105,0.6); opacity: 0; transition: opacity 0.15s; }
+        .ripple-dot.active { opacity: 1; }
+        .ripple-dot.fade { opacity: 0; transition: opacity 0.6s; }
+        .ripple-ring { position: absolute; border-radius: 50%; border: 3px solid var(--success); width: 60px; height: 60px; transform: translate(-50%, -50%) scale(0.8); opacity: 0; pointer-events: none; z-index: 12; }
+        .ripple-ring.active { animation: ripple-pulse 0.9s cubic-bezier(0.16,1,0.3,1) forwards; }
+        @keyframes ripple-pulse { 0% { transform: translate(-50%, -50%) scale(0.8); opacity: 0.9; } 100% { transform: translate(-50%, -50%) scale(3); opacity: 0; } }
+        .quick-info-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+        .quick-info-item { background: #f8fafc; border-radius: 8px; padding: 8px 12px; border: 1px solid var(--border-color); }
+        .quick-info-item .label { font-size: 0.6rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.04em; }
+        .quick-info-item .value { font-weight: 600; font-size: 0.9rem; color: var(--text-primary); margin-top: 2px; word-break: break-all; }
+        .quick-info-item .value.mono { font-family: 'Courier New', monospace; }
+        .checkin-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--border-color); }
+        .checkin-actions .btn { flex: 1; min-width: 130px; }
+        .ticket-table-wrap { flex: 1; overflow-y: auto; border-radius: 12px; border: 1px solid var(--border-color); margin-top: 12px; min-height: 320px; max-height: 600px; }
+        .ticket-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 400px; }
+        .ticket-table th { background: #f8fafc; padding: 10px 14px; text-align: left; font-weight: 600; color: var(--text-secondary); border-bottom: 1px solid var(--border-color); text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.04em; position: sticky; top: 0; z-index: 5; }
+        .ticket-table td { padding: 10px 14px; border-bottom: 1px solid #f1f5f9; color: var(--text-primary); vertical-align: middle; }
+        .ticket-table tr:hover td { background: rgba(139,92,246,0.04); }
+        .ticket-table tr:last-child td { border-bottom: none; }
+        .ticket-table .code-col { font-family: 'Courier New', monospace; font-weight: 700; color: var(--primary); }
+        .stats-row { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.85rem; flex-shrink: 0; margin-bottom: 8px; }
+        .stats-row .stat-item { background: #f8fafc; padding: 4px 14px; border-radius: 30px; border: 1px solid var(--border-color); }
+        .stats-row .stat-item span { font-weight: 700; margin-left: 4px; }
+        .stats-row .stat-total span { color: var(--text-muted); }
+        .stats-row .stat-checked span { color: var(--success); }
+        .stats-row .stat-unchecked span { color: var(--warn); }
+        .filter-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+        .filter-row .filter-group { display: flex; align-items: center; gap: 6px; background: #f8fafc; padding: 4px 12px 4px 16px; border-radius: 30px; border: 1px solid var(--border-color); }
+        .filter-row .filter-group label { font-weight: 500; font-size: 0.8rem; color: var(--text-secondary); }
+        .filter-row select { background: transparent; border: none; padding: 6px 0; font-size: 0.85rem; font-weight: 500; color: var(--text-primary); outline: none; cursor: pointer; }
+        .filter-row select:focus { outline: none; }
+        .ticket-card { background: #f8fafc; border: 1px solid var(--border-color); border-radius: 10px; padding: 14px; margin-bottom: 10px; }
+        .ticket-card .ticket-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; border-bottom: 1px solid var(--border-color); padding-bottom: 6px; }
+        .ticket-card .ticket-id { font-family: 'Courier New', monospace; font-weight: 700; color: var(--primary); }
+        .ticket-card .ticket-info { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 0.8rem; }
+        .ticket-card .info-item .info-label { font-size: 0.6rem; text-transform: uppercase; color: var(--text-muted); }
+        .ticket-card .info-item .info-value { font-weight: 500; color: var(--text-primary); }
+        .ipcam-config { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; padding: 12px; background: #f8fafc; border-radius: 10px; border: 1px solid var(--border-color); }
+        .ipcam-config input { flex: 1; min-width: 180px; padding: 8px 12px; border: 1.5px solid var(--border-color); border-radius: 8px; font-size: 0.85rem; background: #fff; }
+        .ipcam-config input:focus { border-color: var(--primary-light); outline: none; box-shadow: 0 0 0 3px rgba(139,92,246,0.10); }
+        .ipcam-config .btn { flex-shrink: 0; }
+        .two-col { display: grid; grid-template-columns: 1fr 1.2fr; gap: 24px; align-items: stretch; }
+        .two-col .left-col, .two-col .right-col { display: flex; flex-direction: column; }
+        .two-col .card { flex: 1; display: flex; flex-direction: column; margin-bottom: 0; }
+        .two-col .card-body { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+        @media (max-width:1024px) { .two-col { grid-template-columns: 1fr 1fr; } }
+        @media (max-width:768px) { .two-col { grid-template-columns: 1fr; gap: 20px; } .two-col .right-col { order: -1; } .ticket-table-wrap { max-height: 340px; min-height: 200px; } .stats-row { justify-content: center; } .ticket-table { font-size: 0.8rem; min-width: 360px; } .ticket-table th, .ticket-table td { padding: 8px 10px; } .filter-row { flex-direction: column; align-items: stretch; } .filter-row .filter-group { justify-content: space-between; } }
+        @media (max-width:480px) { .ticket-table { min-width: 300px; } .ticket-table th, .ticket-table td { padding: 6px 8px; font-size: 0.75rem; } .ticket-table-wrap { max-height: 280px; } }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 6px; }
+        ::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+        .login-card { max-width: 400px; width: 100%; }
+        .login-card .card-head { background: linear-gradient(135deg, #f5f3ff, #ede9fe); border-bottom: none; }
+        .hidden { display: none !important; }
+        .flex-wrap { flex-wrap: wrap; }
+        .items-center { align-items: center; }
+        .justify-between { justify-content: space-between; }
+        .gap-2 { gap: 8px; }
+        .gap-3 { gap: 12px; }
+        .gap-4 { gap: 16px; }
+        .mt-2 { margin-top: 8px; }
+        .mt-4 { margin-top: 16px; }
+        .mb-4 { margin-bottom: 16px; }
+        .mb-6 { margin-bottom: 24px; }
+        .w-full { width: 100%; }
+        .text-center { text-align: center; }
+        .text-sm { font-size: 0.875rem; }
+        .text-gray-400 { color: var(--text-muted); }
+        .text-gray-500 { color: var(--text-secondary); }
+        .text-red-400 { color: #f87171; }
+        .text-green-400 { color: #34d399; }
+        .text-white { color: #fff; }
+        .min-h-screen { min-height: 100vh; }
+        .relative { position: relative; }
+        .p-4 { padding: 20px; }
+        .md\:p-6 { padding: 32px; }
+        .note-input { background: #f8fafc; border: 1.5px solid var(--border-color); border-radius: 10px; padding: 10px 14px; width: 100%; font-size: 0.9rem; transition: all 0.2s; }
+        .note-input:focus { outline: none; border-color: var(--primary-light); box-shadow: 0 0 0 4px rgba(139,92,246,0.10); background: #ffffff; }
+    </style>
+</head>
+<body>
+
+    <!-- Toast -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- Loading -->
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="spinner"></div>
+        <div style="color:#fff;margin-top:16px;font-weight:500;">Đang xử lý…</div>
+    </div>
+
+    <!-- Main -->
+    <div class="min-h-screen">
+
+        <!-- Header -->
+        <div class="flex flex-wrap justify-between items-center mb-6 gap-3">
+            <div>
+                <h1 class="text-2xl md:text-3xl font-extrabold text-gradient tracking-tight">
+                    <i class="fas fa-qrcode mr-2"></i>Check‑in BLOOMING
+                </h1>
+                <p class="text-gray-500 text-sm mt-0.5 font-medium">Quét vé và xác nhận tham dự</p>
+            </div>
+            <div class="flex items-center gap-3 flex-wrap">
+                <div id="userInfoHeader" class="text-right hidden">
+                    <div id="currentUser" class="font-semibold text-gray-800 text-sm"></div>
+                    <div id="currentRole" class="text-xs text-gray-500"></div>
+                </div>
+                <div id="scannerStatus" class="scanner-status hidden"><div class="status-dot"></div><span>Đang quét…</span></div>
+                <button class="btn btn-danger btn-sm" id="logoutBtn"><i class="fas fa-sign-out-alt mr-1"></i>Đăng xuất</button>
+            </div>
+        </div>
+
+        <div class="header-accent mb-6"></div>
+
+        <!-- LOGIN -->
+        <div id="login-form" class="flex items-center justify-center min-h-[60vh]">
+            <div class="card login-card">
+                <div class="card-head text-center">
+                    <h3 class="card-title justify-center text-gradient text-lg"><i class="fas fa-lock mr-2"></i>ĐĂNG NHẬP</h3>
+                </div>
+                <div class="card-body">
+                    <form id="admin-login">
+                        <div class="form-group">
+                            <label class="form-label">Tên đăng nhập</label>
+                            <input type="text" id="username" class="form-control" placeholder="Nhập tên đăng nhập" required />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Mật khẩu</label>
+                            <input type="password" id="password" class="form-control" placeholder="Nhập mật khẩu" required />
+                        </div>
+                        <div id="login-message" class="hidden text-red-400 text-sm mb-3"></div>
+                        <button type="submit" class="btn btn-primary w-full" id="loginBtn"><i class="fas fa-sign-in-alt mr-2"></i>ĐĂNG NHẬP</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- CONTENT -->
+        <div id="scanner-content" class="hidden">
+            <div class="two-col">
+
+                <!-- LEFT: Scan & Info -->
+                <div class="left-col">
+                    <div class="card">
+                        <div class="card-head">
+                            <h3 class="card-title"><i class="fas fa-camera mr-2 text-primary"></i>Quét QR</h3>
+                            <div class="flex gap-2 flex-wrap">
+                                <button class="btn btn-primary btn-sm" id="startScannerBtn"><i class="fas fa-camera mr-1"></i>Bật</button>
+                                <button class="btn btn-danger btn-sm" id="stopScannerBtn" style="display:none;"><i class="fas fa-stop mr-1"></i>Dừng</button>
+                                <button class="btn btn-warning btn-sm" id="pauseScannerBtn" style="display:none;"><i class="fas fa-pause mr-1"></i>Tạm dừng</button>
+                                <button class="btn btn-success btn-sm" id="resumeScannerBtn" style="display:none;"><i class="fas fa-play mr-1"></i>Tiếp</button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="scanner-container" id="scannerContainer">
+                                <div id="reader"></div>
+                                <div id="scannerPlaceholder" class="scanner-placeholder">
+                                    <i class="fas fa-qrcode"></i>
+                                    <p>Nhấn <strong class="text-gray-800">"Bật"</strong> để quét</p>
+                                    <p class="text-sm text-gray-500 mt-1">Mã vé là số đơn (VD: 031)</p>
+                                </div>
+                                <div class="scanner-overlay" id="scannerOverlay">
+                                    <div class="ripple-dot" id="rippleDot"></div>
+                                    <div class="ripple-ring" id="rippleRing"></div>
+                                </div>
+                            </div>
+
+                            <!-- IP Camera Remote -->
+                            <div class="ipcam-config">
+                                <i class="fas fa-wifi text-primary-light"></i>
+                                <input type="text" id="ipcamUrl" placeholder="URL camera IP (VD: http://192.168.1.100:8080/video)" />
+                                <button class="btn btn-primary btn-sm" id="connectIpcamBtn"><i class="fas fa-link mr-1"></i>Kết nối</button>
+                                <button class="btn btn-outline btn-sm" id="resetCamBtn"><i class="fas fa-undo mr-1"></i>Reset</button>
+                            </div>
+                            <div id="ipcamStatus" class="text-xs text-gray-500 mt-1"></div>
+
+                            <!-- Manual search -->
+                            <div class="form-group mt-4">
+                                <label class="form-label"><i class="fas fa-search mr-2"></i>Tra cứu thủ công</label>
+                                <input type="text" id="manualTicketSearch" class="form-control" placeholder="Nhập mã vé, SĐT hoặc email…" />
+                            </div>
+
+                            <!-- Ticket info -->
+                            <div id="scannedTicketInfo" class="hidden mt-4">
+                                <div class="card" style="margin-bottom:0;">
+                                    <div class="card-head">
+                                        <h4 class="card-title"><i class="fas fa-ticket-alt mr-2"></i>Vé đã chọn</h4>
+                                        <button class="btn btn-outline btn-sm" id="clearTicketBtn"><i class="fas fa-times mr-1"></i>Xóa</button>
+                                    </div>
+                                    <div class="card-body">
+                                        <div class="quick-info-grid" id="ticketQuickInfo"></div>
+                                        <!-- GHI CHÚ KHI CHECK-IN -->
+                                        <div class="form-group mt-3">
+                                            <label class="form-label"><i class="fas fa-pen mr-1 text-purple-400"></i>Ghi chú (tùy chọn)</label>
+                                            <input type="text" id="checkinNote" class="form-control" placeholder="Nhập ghi chú cho vé hoặc người dùng...">
+                                            <p class="text-xs text-gray-400 mt-1">Ghi chú sẽ được lưu đồng thời vào vé và tài khoản người dùng.</p>
+                                        </div>
+                                        <div class="checkin-actions" id="checkinActions">
+                                            <button class="btn btn-success" id="checkinSingleBtn"><i class="fas fa-check-circle mr-2"></i>Check‑in vé này</button>
+                                            <button class="btn btn-primary" id="checkinAllBtn"><i class="fas fa-users mr-2"></i>Check‑in tất cả (cùng TK)</button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card mt-4" id="linkedTicketsCard" style="display:none;">
+                                    <div class="card-head"><h4 class="card-title"><i class="fas fa-link mr-2"></i>Vé liên kết</h4></div>
+                                    <div class="card-body"><div id="linkedTicketsGrid"></div></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RIGHT: Ticket list -->
+                <div class="right-col">
+                    <div class="card">
+                        <div class="card-head">
+                            <h4 class="card-title"><i class="fas fa-list-ul mr-2"></i>Danh sách vé</h4>
+                            <button class="btn btn-outline btn-sm" id="refreshListBtn"><i class="fas fa-sync-alt mr-1"></i>Làm mới</button>
+                        </div>
+                        <div class="card-body">
+                            <div class="stats-row" id="statsRow">
+                                <div class="stat-item stat-total">Tổng: <span id="totalCount">0</span></div>
+                                <div class="stat-item stat-checked">✅ Đã check‑in: <span id="checkedCount">0</span></div>
+                                <div class="stat-item stat-unchecked">⏳ Chưa check‑in: <span id="uncheckedCount">0</span></div>
+                            </div>
+                            <div class="filter-row">
+                                <div class="filter-group">
+                                    <label><i class="fas fa-filter mr-1"></i>Trạng thái</label>
+                                    <select id="filterCheckinStatus">
+                                        <option value="all">Tất cả</option>
+                                        <option value="checked">Đã check‑in</option>
+                                        <option value="unchecked">Chưa check‑in</option>
+                                    </select>
+                                </div>
+                                <button class="btn btn-outline btn-sm" id="clearFilterBtn"><i class="fas fa-times mr-1"></i>Xóa lọc</button>
+                            </div>
+                            <div class="ticket-table-wrap">
+                                <table class="ticket-table" id="ticketTable">
+                                    <thead>
+                                        <tr>
+                                            <th>Mã vé</th>
+                                            <th>Họ tên</th>
+                                            <th>SĐT</th>
+                                            <th>Trạng thái</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="ticketTableBody">
+                                        <tr><td colspan="4" class="text-center text-gray-400 py-4">Chưa có dữ liệu</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <script>
+        // ============================================================
+        //  FIREBASE
+        // ============================================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyCtVhz-gzszZloCR6fwnoQideVobJQT5gA",
+            authDomain: "blooming-2026-test.firebaseapp.com",
+            databaseURL: "https://blooming-2026-test-default-rtdb.firebaseio.com",
+            projectId: "blooming-2026-test",
+            storageBucket: "blooming-2026-test.firebasestorage.app",
+            messagingSenderId: "188241867177",
+            appId: "1:188241867177:web:ac5b410ca32159817014b8"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        // ============================================================
+        //  STATE
+        // ============================================================
+        let currentUser = null,
+            currentUserRole = null,
+            currentUserLocation = null;
+        let html5QrCodeScanner = null;
+        let isScannerActive = false,
+            isScannerPaused = false;
+        let lastScannedCode = null,
+            lastScanTime = 0;
+        let allTicketsCache = {};
+        let currentDisplayPushId = null;
+
+        // ============================================================
+        //  DOM REFS
+        // ============================================================
+        const toastContainer = document.getElementById('toastContainer');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+
+        // ============================================================
+        //  TOAST
+        // ============================================================
+        function showToast(title, msg, type = 'info', duration = 4000) {
+            toastContainer.innerHTML = '';
+            const icons = { success: 'fa-check-circle', error: 'fa-exclamation-circle', warning: 'fa-exclamation-triangle',
+                info: 'fa-info-circle' };
+            const colors = { success: '#059669', error: '#dc2626', warning: '#d97706', info: '#3b82f6' };
+            const toast = document.createElement('div');
+            toast.className = `toast toast-${type}`;
+            toast.innerHTML = `
+                <div class="toast-icon" style="color:${colors[type] || '#3b82f6'}">
+                    <i class="fas ${icons[type] || 'fa-info-circle'}"></i>
+                </div>
+                <div class="toast-content">
+                    <div class="toast-title">${title}</div>
+                    <div class="toast-msg">${msg}</div>
+                </div>
+                <button class="toast-close"><i class="fas fa-times"></i></button>
+            `;
+            toast.querySelector('.toast-close').addEventListener('click', () => toast.remove());
+            toastContainer.appendChild(toast);
+            clearTimeout(toast._hideTimer);
+            toast._hideTimer = setTimeout(() => { if (toast.parentNode) toast.remove(); }, duration);
+        }
+
+        function showLoading(b) {
+            loadingOverlay.classList.toggle('active', b);
+        }
+
+        function updateScannerStatus(active) {
+            const el = document.getElementById('scannerStatus');
+            if (active) {
+                el.classList.remove('hidden');
+                el.classList.add('active');
+            } else {
+                el.classList.add('hidden');
+                el.classList.remove('active');
+            }
+        }
+
+        // ============================================================
+        //  LOGIN (đã sửa lỗi)
+        // ============================================================
+        document.getElementById('admin-login').addEventListener('submit', async function(e) {
+            e.preventDefault(); // Ngăn reload trang
+            console.log('🔐 Đang xử lý đăng nhập...');
+
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value.trim();
+            const msg = document.getElementById('login-message');
+            const btn = document.getElementById('loginBtn');
+
+            msg.classList.add('hidden');
+            if (!username || !password) {
+                msg.textContent = 'Vui lòng nhập đầy đủ';
+                msg.classList.remove('hidden');
+                return;
+            }
+
+            showLoading(true);
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Đang đăng nhập…';
+
+            try {
+                const snap = await database.ref('admins/' + username).once('value');
+                const data = snap.val();
+                if (data && data.password === password) {
+                    if (data.role === 'bar' || data.role === 'order') {
+                        msg.textContent = 'Tài khoản không có quyền quét vé';
+                        msg.classList.remove('hidden');
+                        showLoading(false);
+                        btn.disabled = false;
+                        btn.innerHTML = '<i class="fas fa-sign-in-alt mr-2"></i>ĐĂNG NHẬP';
+                        return;
+                    }
+                    currentUser = username;
+                    currentUserRole = data.role || 'admin';
+                    currentUserLocation = data.location || 'Trụ sở chính';
+                    document.getElementById('currentUser').textContent = username;
+                    document.getElementById('currentRole').textContent = currentUserRole + ' - ' + currentUserLocation;
+                    document.getElementById('userInfoHeader').classList.remove('hidden');
+                    document.getElementById('login-form').classList.add('hidden');
+                    document.getElementById('scanner-content').classList.remove('hidden');
+                    localStorage.setItem('blooming_scanner_user', JSON.stringify({ username, role: currentUserRole,
+                        location: currentUserLocation }));
+                    await loadAllData();
+                    renderTicketTable();
+                    showToast('Thành công', 'Đăng nhập thành công', 'success');
+                } else {
+                    msg.textContent = 'Sai tên đăng nhập hoặc mật khẩu';
+                    msg.classList.remove('hidden');
+                }
+            } catch (err) {
+                console.error('Lỗi đăng nhập:', err);
+                msg.textContent = 'Lỗi: ' + err.message;
+                msg.classList.remove('hidden');
+                showToast('Lỗi', err.message, 'error');
+            } finally {
+                showLoading(false);
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-sign-in-alt mr-2"></i>ĐĂNG NHẬP';
+            }
+        });
+
+        // ============================================================
+        //  LOGOUT
+        // ============================================================
+        document.getElementById('logoutBtn').addEventListener('click', function() {
+            if (html5QrCodeScanner) {
+                try { html5QrCodeScanner.stop(); } catch (e) {}
+                html5QrCodeScanner = null;
+            }
+            isScannerActive = false;
+            isScannerPaused = false;
+            document.getElementById('scannerPlaceholder').style.display = 'block';
+            document.getElementById('startScannerBtn').style.display = 'inline-flex';
+            document.getElementById('stopScannerBtn').style.display = 'none';
+            document.getElementById('pauseScannerBtn').style.display = 'none';
+            document.getElementById('resumeScannerBtn').style.display = 'none';
+            document.getElementById('reader').innerHTML = '';
+            document.getElementById('scannerContainer').classList.remove('active');
+            updateScannerStatus(false);
+            currentUser = null;
+            currentUserRole = null;
+            currentUserLocation = null;
+            localStorage.removeItem('blooming_scanner_user');
+            document.getElementById('login-form').classList.remove('hidden');
+            document.getElementById('scanner-content').classList.add('hidden');
+            document.getElementById('userInfoHeader').classList.add('hidden');
+            showToast('Đã đăng xuất', '', 'info', 1500);
+        });
+
+        // ============================================================
+        //  RESTORE SESSION
+        // ============================================================
+        const saved = localStorage.getItem('blooming_scanner_user');
+        if (saved) {
+            try {
+                const data = JSON.parse(saved);
+                currentUser = data.username;
+                currentUserRole = data.role;
+                currentUserLocation = data.location;
+                document.getElementById('currentUser').textContent = currentUser;
+                document.getElementById('currentRole').textContent = currentUserRole + ' - ' + currentUserLocation;
+                document.getElementById('userInfoHeader').classList.remove('hidden');
+                document.getElementById('login-form').classList.add('hidden');
+                document.getElementById('scanner-content').classList.remove('hidden');
+                loadAllData().then(() => renderTicketTable());
+            } catch (e) { localStorage.removeItem('blooming_scanner_user'); }
+        }
+
+        // ============================================================
+        //  DATA
+        // ============================================================
+        async function loadAllData() {
+            try {
+                const snap = await database.ref('tickets').once('value');
+                allTicketsCache = snap.val() || {};
+                renderTicketTable();
+            } catch (err) {
+                showToast('Lỗi tải dữ liệu', err.message, 'error');
+            }
+        }
+
+        function renderTicketTable() {
+            const filterStatus = document.getElementById('filterCheckinStatus').value;
+            const tickets = Object.entries(allTicketsCache);
+            let filtered = tickets;
+            if (filterStatus === 'checked') {
+                filtered = tickets.filter(([, t]) => t.checkedIn === true);
+            } else if (filterStatus === 'unchecked') {
+                filtered = tickets.filter(([, t]) => t.checkedIn !== true);
+            }
+            const tbody = document.getElementById('ticketTableBody');
+            if (!filtered.length) {
+                tbody.innerHTML = `<tr><td colspan="4" class="text-center text-gray-400 py-4">Không có vé phù hợp</td></tr>`;
+                updateStats();
+                return;
+            }
+            filtered.sort((a, b) => {
+                const ca = a[1].assignedCode ? parseInt(a[1].assignedCode, 10) : 0;
+                const cb = b[1].assignedCode ? parseInt(b[1].assignedCode, 10) : 0;
+                return ca - cb;
+            });
+            let html = '';
+            for (const [pushId, ticket] of filtered) {
+                const code = ticket.assignedCode || 'N/A';
+                const name = ticket.name || 'N/A';
+                const phone = ticket.phone || 'N/A';
+                const checkedIn = ticket.checkedIn || false;
+                const badge = checkedIn ?
+                    `<span class="status-badge badge-success">✓ Đã check‑in</span>` :
+                    `<span class="status-badge badge-warning">● Chưa check‑in</span>`;
+                html += `
+                    <tr data-pushid="${pushId}" style="cursor:pointer;" onclick="selectTicketByPushId('${pushId}')">
+                        <td class="code-col">${code}</td>
+                        <td>${name}</td>
+                        <td>${phone}</td>
+                        <td>${badge}</td>
+                    </tr>
+                `;
+            }
+            tbody.innerHTML = html;
+            updateStats();
+        }
+
+        function updateStats() {
+            const tickets = Object.values(allTicketsCache);
+            const total = tickets.length;
+            const checked = tickets.filter(t => t.checkedIn === true).length;
+            const unchecked = total - checked;
+            document.getElementById('totalCount').textContent = total;
+            document.getElementById('checkedCount').textContent = checked;
+            document.getElementById('uncheckedCount').textContent = unchecked;
+        }
+
+        document.getElementById('filterCheckinStatus').addEventListener('change', renderTicketTable);
+        document.getElementById('clearFilterBtn').addEventListener('click', function() {
+            document.getElementById('filterCheckinStatus').value = 'all';
+            renderTicketTable();
+        });
+
+        window.selectTicketByPushId = function(pushId) {
+            if (allTicketsCache[pushId]) {
+                currentDisplayPushId = pushId;
+                displayTicketInfo(pushId);
+            }
+        };
+
+        // ============================================================
+        //  FIND FUNCTIONS
+        // ============================================================
+        function findTicketByCode(code) {
+            const codeStr = code.toString().trim();
+            for (const [pushId, ticket] of Object.entries(allTicketsCache)) {
+                if (!ticket.assignedCode) continue;
+                const assigned = ticket.assignedCode.toString().trim();
+                if (assigned === codeStr || parseInt(assigned, 10) === parseInt(codeStr, 10)) {
+                    return { pushId, ticket };
+                }
+            }
+            return null;
+        }
+
+        function findTicketsByUid(uid, excludePushId) {
+            const result = [];
+            for (const [pushId, ticket] of Object.entries(allTicketsCache)) {
+                if (pushId === excludePushId) continue;
+                if (ticket.uid === uid) {
+                    result.push({ pushId, ticket });
+                }
+            }
+            return result;
+        }
+
+        // ============================================================
+        //  SCANNER
+        // ============================================================
+        document.getElementById('startScannerBtn').addEventListener('click', startScanner);
+        document.getElementById('stopScannerBtn').addEventListener('click', stopScanner);
+        document.getElementById('pauseScannerBtn').addEventListener('click', pauseScanner);
+        document.getElementById('resumeScannerBtn').addEventListener('click', resumeScanner);
+        document.getElementById('manualTicketSearch').addEventListener('input', handleManualSearch);
+        document.getElementById('clearTicketBtn').addEventListener('click', clearTicketInfo);
+        document.getElementById('refreshListBtn').addEventListener('click', function() {
+            showLoading(true);
+            loadAllData().then(() => { showLoading(false);
+                showToast('Đã làm mới', 'Danh sách vé được cập nhật', 'success', 1500); });
+        });
+        document.getElementById('checkinSingleBtn').addEventListener('click', function() {
+            if (currentDisplayPushId) handleCheckinSingle(currentDisplayPushId);
+        });
+        document.getElementById('checkinAllBtn').addEventListener('click', function() {
+            if (currentDisplayPushId) handleCheckinAll(currentDisplayPushId);
+        });
+
+        // ============================================================
+        //  IP CAMERA
+        // ============================================================
+        document.getElementById('connectIpcamBtn').addEventListener('click', async function() {
+            const url = document.getElementById('ipcamUrl').value.trim();
+            if (!url) { showToast('Lỗi', 'Vui lòng nhập URL camera IP', 'error'); return; }
+            const statusEl = document.getElementById('ipcamStatus');
+            statusEl.textContent = 'Đang kết nối…';
+            statusEl.style.color = '#f59e0b';
+            try {
+                const video = document.createElement('video');
+                video.src = url;
+                video.crossOrigin = 'anonymous';
+                video.muted = true;
+                video.playsInline = true;
+                await new Promise((resolve, reject) => {
+                    video.onloadedmetadata = resolve;
+                    video.onerror = reject;
+                    video.load();
+                });
+                if (html5QrCodeScanner) {
+                    try { await html5QrCodeScanner.stop(); } catch (e) {}
+                    html5QrCodeScanner = null;
+                }
+                isScannerActive = false;
+                isScannerPaused = false;
+                document.getElementById('scannerPlaceholder').style.display = 'none';
+                document.getElementById('startScannerBtn').style.display = 'none';
+                document.getElementById('stopScannerBtn').style.display = 'inline-flex';
+                document.getElementById('pauseScannerBtn').style.display = 'inline-flex';
+                document.getElementById('resumeScannerBtn').style.display = 'none';
+                document.getElementById('scannerContainer').classList.add('active');
+                updateScannerStatus(true);
+                isScannerActive = true;
+                isScannerPaused = false;
+                document.getElementById('reader').innerHTML = '';
+
+                html5QrCodeScanner = new Html5Qrcode('reader');
+                await html5QrCodeScanner.start(
+                    { video: video },
+                    { fps: 30, qrbox: { width: 320, height: 320 }, aspectRatio: 1.0 },
+                    onScanSuccess,
+                    onScanError
+                );
+                statusEl.textContent = '✅ Đã kết nối camera IP thành công!';
+                statusEl.style.color = '#059669';
+                showToast('Thành công', 'Camera IP đã được kết nối', 'success');
+            } catch (err) {
+                console.error(err);
+                statusEl.textContent = '❌ Không thể kết nối: ' + err.message;
+                statusEl.style.color = '#dc2626';
+                showToast('Lỗi kết nối', err.message, 'error');
+                if (html5QrCodeScanner) {
+                    try { await html5QrCodeScanner.stop(); } catch (e) {}
+                    html5QrCodeScanner = null;
+                }
+                isScannerActive = false;
+                isScannerPaused = false;
+                document.getElementById('scannerPlaceholder').style.display = 'block';
+                document.getElementById('startScannerBtn').style.display = 'inline-flex';
+                document.getElementById('stopScannerBtn').style.display = 'none';
+                document.getElementById('pauseScannerBtn').style.display = 'none';
+                document.getElementById('resumeScannerBtn').style.display = 'none';
+                document.getElementById('scannerContainer').classList.remove('active');
+                updateScannerStatus(false);
+            }
+        });
+
+        document.getElementById('resetCamBtn').addEventListener('click', function() {
+            document.getElementById('ipcamUrl').value = '';
+            document.getElementById('ipcamStatus').textContent = '';
+            if (html5QrCodeScanner) {
+                try { html5QrCodeScanner.stop(); } catch (e) {}
+                html5QrCodeScanner = null;
+            }
+            isScannerActive = false;
+            isScannerPaused = false;
+            document.getElementById('scannerPlaceholder').style.display = 'block';
+            document.getElementById('startScannerBtn').style.display = 'inline-flex';
+            document.getElementById('stopScannerBtn').style.display = 'none';
+            document.getElementById('pauseScannerBtn').style.display = 'none';
+            document.getElementById('resumeScannerBtn').style.display = 'none';
+            document.getElementById('reader').innerHTML = '';
+            document.getElementById('scannerContainer').classList.remove('active');
+            updateScannerStatus(false);
+            showToast('Đã reset', 'Camera IP đã được ngắt kết nối', 'info', 1500);
+        });
+
+        function startScanner() {
+            if (isScannerActive) return;
+            const ipcamUrl = document.getElementById('ipcamUrl').value.trim();
+            if (ipcamUrl) {
+                document.getElementById('connectIpcamBtn').click();
+                return;
+            }
+            const placeholder = document.getElementById('scannerPlaceholder');
+            placeholder.style.display = 'none';
+            document.getElementById('startScannerBtn').style.display = 'none';
+            document.getElementById('stopScannerBtn').style.display = 'inline-flex';
+            document.getElementById('pauseScannerBtn').style.display = 'inline-flex';
+            document.getElementById('resumeScannerBtn').style.display = 'none';
+            document.getElementById('scannerContainer').classList.add('active');
+            updateScannerStatus(true);
+            isScannerActive = true;
+            isScannerPaused = false;
+            document.getElementById('reader').innerHTML = '';
+
+            const config = {
+                fps: 30,
+                qrbox: { width: 320, height: 320 },
+                aspectRatio: 1.0,
+                experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+                videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
+            };
+
+            try {
+                html5QrCodeScanner = new Html5Qrcode('reader');
+                html5QrCodeScanner.start({ facingMode: 'environment' }, config, onScanSuccess, onScanError)
+                    .catch(err => {
+                        showToast('Lỗi camera', err.message, 'error');
+                        stopScanner();
+                    });
+            } catch (err) {
+                showToast('Lỗi', 'Không thể khởi tạo scanner', 'error');
+                stopScanner();
+            }
+        }
+
+        function stopScanner() {
+            if (html5QrCodeScanner) {
+                html5QrCodeScanner.stop().then(() => {
+                    html5QrCodeScanner = null;
+                    isScannerActive = false;
+                    isScannerPaused = false;
+                    document.getElementById('scannerPlaceholder').style.display = 'block';
+                    document.getElementById('startScannerBtn').style.display = 'inline-flex';
+                    document.getElementById('stopScannerBtn').style.display = 'none';
+                    document.getElementById('pauseScannerBtn').style.display = 'none';
+                    document.getElementById('resumeScannerBtn').style.display = 'none';
+                    document.getElementById('reader').innerHTML = '';
+                    document.getElementById('scannerContainer').classList.remove('active');
+                    updateScannerStatus(false);
+                }).catch(err => console.error(err));
+            } else {
+                isScannerActive = false;
+                isScannerPaused = false;
+                document.getElementById('scannerPlaceholder').style.display = 'block';
+                document.getElementById('startScannerBtn').style.display = 'inline-flex';
+                document.getElementById('stopScannerBtn').style.display = 'none';
+                document.getElementById('pauseScannerBtn').style.display = 'none';
+                document.getElementById('resumeScannerBtn').style.display = 'none';
+                document.getElementById('scannerContainer').classList.remove('active');
+                updateScannerStatus(false);
+            }
+        }
+
+        function pauseScanner() {
+            if (html5QrCodeScanner && isScannerActive && !isScannerPaused) {
+                html5QrCodeScanner.pause();
+                isScannerPaused = true;
+                document.getElementById('pauseScannerBtn').style.display = 'none';
+                document.getElementById('resumeScannerBtn').style.display = 'inline-flex';
+                document.getElementById('scannerContainer').classList.remove('active');
+                updateScannerStatus(false);
+                showToast('Đã tạm dừng', '', 'warning', 1200);
+            }
+        }
+
+        function resumeScanner() {
+            if (html5QrCodeScanner && isScannerActive && isScannerPaused) {
+                html5QrCodeScanner.resume();
+                isScannerPaused = false;
+                document.getElementById('pauseScannerBtn').style.display = 'inline-flex';
+                document.getElementById('resumeScannerBtn').style.display = 'none';
+                document.getElementById('scannerContainer').classList.add('active');
+                updateScannerStatus(true);
+                showToast('Tiếp tục quét', '', 'success', 1200);
+            }
+        }
+
+        function onScanError(err) {}
+
+        function onScanSuccess(decodedText, decodedResult) {
+            const now = Date.now();
+            if (lastScannedCode === decodedText && now - lastScanTime < 1800) return;
+            lastScannedCode = decodedText;
+            lastScanTime = now;
+
+            if (decodedResult && decodedResult.result && decodedResult.result.boundingBox) {
+                const box = decodedResult.result.boundingBox;
+                const videoElement = html5QrCodeScanner.getVideoElement();
+                if (videoElement) {
+                    const videoRect = videoElement.getBoundingClientRect();
+                    const containerRect = document.getElementById('scannerContainer').getBoundingClientRect();
+                    const offsetX = videoRect.left - containerRect.left;
+                    const offsetY = videoRect.top - containerRect.top;
+                    const scaleX = videoRect.width / videoElement.videoWidth;
+                    const scaleY = videoRect.height / videoElement.videoHeight;
+                    const cx = offsetX + (box.x + box.width / 2) * scaleX;
+                    const cy = offsetY + (box.y + box.height / 2) * scaleY;
+                    triggerRipple(cx, cy);
+                } else {
+                    triggerRipple();
+                }
+            } else {
+                triggerRipple();
+            }
+
+            let code = null;
+            const raw = decodedText.trim();
+            if (/^\d+$/.test(raw)) {
+                code = raw;
+            } else {
+                const match = raw.match(/Ticket\s*ID\s*[:：]\s*(\d+)/i);
+                if (match) code = match[1];
+                else {
+                    const fallback = raw.match(/\d+/);
+                    if (fallback) code = fallback[0];
+                }
+            }
+            if (code) {
+                handleCheckinByCode(code);
+            } else {
+                showToast('QR không hợp lệ', 'Không trích xuất được mã số', 'warning', 2000);
+            }
+        }
+
+        function triggerRipple(cx, cy) {
+            const dot = document.getElementById('rippleDot');
+            const ring = document.getElementById('rippleRing');
+            if (cx !== undefined && cy !== undefined) {
+                dot.style.left = cx + 'px';
+                dot.style.top = cy + 'px';
+                ring.style.left = cx + 'px';
+                ring.style.top = cy + 'px';
+            } else {
+                const container = document.getElementById('scannerContainer');
+                const rect = container.getBoundingClientRect();
+                dot.style.left = (rect.width / 2) + 'px';
+                dot.style.top = (rect.height / 2) + 'px';
+                ring.style.left = (rect.width / 2) + 'px';
+                ring.style.top = (rect.height / 2) + 'px';
+            }
+            dot.classList.remove('active', 'fade');
+            ring.classList.remove('active');
+            void dot.offsetWidth;
+            void ring.offsetWidth;
+            dot.classList.add('active');
+            ring.classList.add('active');
+            clearTimeout(window._rippleTimer);
+            window._rippleTimer = setTimeout(() => {
+                dot.classList.remove('active');
+                dot.classList.add('fade');
+                ring.classList.remove('active');
+                setTimeout(() => dot.classList.remove('fade'), 600);
+            }, 900);
+        }
+
+        // ============================================================
+        //  CHECK-IN HANDLERS (có ghi chú)
+        // ============================================================
+        async function handleCheckinByCode(code) {
+            showLoading(true);
+            try {
+                const result = findTicketByCode(code);
+                if (!result) {
+                    showToast('Không tìm thấy vé', `Không có vé hoặc mã số ${code}`, 'error');
+                    showLoading(false);
+                    return;
+                }
+                const { pushId } = result;
+                const snap = await database.ref('tickets/' + pushId).once('value');
+                const ticket = snap.val();
+                if (!ticket) {
+                    showToast('Lỗi', 'Không tìm thấy vé trên hệ thống', 'error');
+                    showLoading(false);
+                    return;
+                }
+                allTicketsCache[pushId] = ticket;
+                currentDisplayPushId = pushId;
+                await displayTicketInfo(pushId);
+                if (ticket.checkedIn) {
+                    showToast('Đã check‑in', `Vé ${ticket.assignedCode} đã được check‑in trước đó`, 'warning', 3000);
+                } else {
+                    showToast('Sẵn sàng check‑in', `Vé ${ticket.assignedCode} chưa check‑in`, 'info', 2000);
+                }
+            } catch (err) {
+                showToast('Lỗi', err.message, 'error');
+            }
+            showLoading(false);
+        }
+
+        async function handleCheckinSingle(pushId) {
+            const snap = await database.ref('tickets/' + pushId).once('value');
+            const ticket = snap.val();
+            if (!ticket) { showToast('Lỗi', 'Không tìm thấy vé', 'error'); return; }
+            if (ticket.checkedIn) {
+                showToast('Đã check‑in', `Vé ${ticket.assignedCode} đã được check‑in`, 'warning');
+                return;
+            }
+
+            const note = document.getElementById('checkinNote').value.trim();
+
+            showLoading(true);
+            try {
+                const updates = {
+                    [`tickets/${pushId}/checkedIn`]: true
+                };
+                if (note) {
+                    updates[`tickets/${pushId}/note`] = note;
+                    if (ticket.uid) {
+                        updates[`users/${ticket.uid}/note`] = note;
+                    }
+                }
+                await database.ref().update(updates);
+                allTicketsCache[pushId].checkedIn = true;
+                if (note) allTicketsCache[pushId].note = note;
+                await logActivity('ticket_checked_in', `Check‑in vé ${ticket.assignedCode} (đơn)${note ? ' - note: ' + note : ''}`, pushId);
+                await displayTicketInfo(pushId);
+                renderTicketTable();
+                showToast('Thành công', `Đã check‑in vé ${ticket.assignedCode}${note ? ' · Ghi chú: ' + note : ''}`, 'success');
+            } catch (err) {
+                showToast('Lỗi', 'Không thể check‑in: ' + err.message, 'error');
+            }
+            showLoading(false);
+        }
+
+        async function handleCheckinAll(pushId) {
+            const ticket = allTicketsCache[pushId];
+            if (!ticket) { showToast('Lỗi', 'Không tìm thấy vé', 'error'); return; }
+            if (!ticket.uid) {
+                showToast('Thông báo', 'Vé này không có UID để liên kết', 'warning');
+                return;
+            }
+            const linked = findTicketsByUid(ticket.uid, pushId);
+            const allToCheck = [{ pushId, ticket }, ...linked];
+            const unChecked = [];
+            for (const item of allToCheck) {
+                const snap = await database.ref('tickets/' + item.pushId).once('value');
+                const t = snap.val();
+                if (t && !t.checkedIn) {
+                    unChecked.push({ pushId: item.pushId, ticket: t });
+                }
+            }
+            if (unChecked.length === 0) {
+                showToast('Thông báo', 'Tất cả vé liên kết đã check‑in', 'info');
+                return;
+            }
+
+            const note = document.getElementById('checkinNote').value.trim();
+            showLoading(true);
+            try {
+                const updates = {};
+                const ids = [];
+                for (const { pushId: pid } of unChecked) {
+                    updates[`tickets/${pid}/checkedIn`] = true;
+                    if (note) updates[`tickets/${pid}/note`] = note;
+                    ids.push(pid);
+                    if (allTicketsCache[pid]) {
+                        allTicketsCache[pid].checkedIn = true;
+                        if (note) allTicketsCache[pid].note = note;
+                    }
+                }
+                if (note && ticket.uid) {
+                    updates[`users/${ticket.uid}/note`] = note;
+                }
+                await database.ref().update(updates);
+                await logActivity('ticket_checked_in', `Check‑in hàng loạt ${ids.length} vé (UID: ${ticket.uid})${note ? ' - note: ' + note : ''}`, pushId);
+                await displayTicketInfo(pushId);
+                renderTicketTable();
+                showToast('Thành công', `Đã check‑in ${ids.length} vé liên kết${note ? ' · Ghi chú: ' + note : ''}`, 'success');
+            } catch (err) {
+                showToast('Lỗi', 'Không thể check‑in hàng loạt: ' + err.message, 'error');
+            }
+            showLoading(false);
+        }
+
+        // ============================================================
+        //  DISPLAY TICKET INFO
+        // ============================================================
+        async function displayTicketInfo(pushId) {
+            const snap = await database.ref('tickets/' + pushId).once('value');
+            const ticket = snap.val();
+            if (!ticket) return;
+            allTicketsCache[pushId] = ticket;
+            currentDisplayPushId = pushId;
+            document.getElementById('scannedTicketInfo').classList.remove('hidden');
+
+            const quick = document.getElementById('ticketQuickInfo');
+            const code = ticket.assignedCode || 'N/A';
+            const name = ticket.name || 'N/A';
+            const phone = ticket.phone || 'N/A';
+            const email = ticket.email || 'N/A';
+            const paid = ticket.paid ? 'Đã TT' : 'Chưa TT';
+            const paidClass = ticket.paid ? 'badge-success' : 'badge-danger';
+            const checkedIn = ticket.checkedIn ? 'Đã check‑in' : 'Chưa check‑in';
+            const checkedInClass = ticket.checkedIn ? 'badge-success' : 'badge-warning';
+            quick.innerHTML = `
+                <div class="quick-info-item"><div class="label">Mã vé</div><div class="value mono">${code}</div></div>
+                <div class="quick-info-item"><div class="label">Họ tên</div><div class="value">${name}</div></div>
+                <div class="quick-info-item"><div class="label">SĐT</div><div class="value">${phone}</div></div>
+                <div class="quick-info-item"><div class="label">Email</div><div class="value" style="font-size:0.8rem;">${email}</div></div>
+                <div class="quick-info-item"><div class="label">Trạng thái</div><div class="value"><span class="status-badge ${checkedInClass}">${checkedIn}</span></div></div>
+                <div class="quick-info-item"><div class="label">Thanh toán</div><div class="value"><span class="status-badge ${paidClass}">${paid}</span></div></div>
+            `;
+
+            const noteInput = document.getElementById('checkinNote');
+            if (ticket.note) {
+                noteInput.value = ticket.note;
+            } else {
+                noteInput.value = '';
+            }
+
+            const singleBtn = document.getElementById('checkinSingleBtn');
+            const allBtn = document.getElementById('checkinAllBtn');
+            if (ticket.checkedIn) {
+                singleBtn.disabled = true;
+                singleBtn.innerHTML = '<i class="fas fa-check mr-2"></i>Đã check‑in';
+                singleBtn.classList.remove('btn-success');
+                singleBtn.classList.add('btn-outline');
+            } else {
+                singleBtn.disabled = false;
+                singleBtn.innerHTML = '<i class="fas fa-check-circle mr-2"></i>Check‑in vé này';
+                singleBtn.classList.remove('btn-outline');
+                singleBtn.classList.add('btn-success');
+            }
+
+            const linked = ticket.uid ? findTicketsByUid(ticket.uid, pushId) : [];
+            let unCheckedCount = 0;
+            for (const { pushId: lid } of linked) {
+                const s = await database.ref('tickets/' + lid + '/checkedIn').once('value');
+                if (!s.val()) unCheckedCount++;
+            }
+            if (!ticket.checkedIn) unCheckedCount++;
+
+            if (ticket.uid && unCheckedCount > 0) {
+                allBtn.disabled = false;
+                allBtn.innerHTML = `<i class="fas fa-users mr-2"></i>Check‑in tất cả (${unCheckedCount} vé)`;
+                allBtn.classList.remove('btn-outline');
+                allBtn.classList.add('btn-primary');
+            } else {
+                allBtn.disabled = true;
+                allBtn.innerHTML = '<i class="fas fa-users mr-2"></i>Đã check‑in hết';
+                allBtn.classList.remove('btn-primary');
+                allBtn.classList.add('btn-outline');
+            }
+
+            const grid = document.getElementById('linkedTicketsGrid');
+            grid.innerHTML = '';
+            if (linked.length > 0) {
+                document.getElementById('linkedTicketsCard').style.display = 'block';
+                for (const { pushId: lid, ticket: lt } of linked) {
+                    const card = document.createElement('div');
+                    card.className = 'ticket-card';
+                    const lcode = lt.assignedCode || 'N/A';
+                    const lname = lt.name || 'N/A';
+                    const lphone = lt.phone || 'N/A';
+                    const lchecked = lt.checkedIn ? 'Đã check‑in' : 'Chưa check‑in';
+                    const lcheckedCls = lt.checkedIn ? 'badge-success' : 'badge-warning';
+                    card.innerHTML = `
+                        <div class="ticket-header">
+                            <span class="ticket-id">#${lcode}</span>
+                            <span class="status-badge ${lcheckedCls}">${lchecked}</span>
+                        </div>
+                        <div class="ticket-info">
+                            <div class="info-item"><span class="info-label">Họ tên</span><span class="info-value">${lname}</span></div>
+                            <div class="info-item"><span class="info-label">SĐT</span><span class="info-value">${lphone}</span></div>
+                            <div class="info-item"><span class="info-label">Thanh toán</span><span class="status-badge ${lt.paid ? 'badge-success' : 'badge-danger'}">${lt.paid ? 'Đã TT' : 'Chưa TT'}</span></div>
+                            <div class="info-item"><span class="info-label">Check‑in</span><span class="status-badge ${lcheckedCls}">${lchecked}</span></div>
+                        </div>
+                    `;
+                    grid.appendChild(card);
+                }
+            } else {
+                document.getElementById('linkedTicketsCard').style.display = 'none';
+            }
+
+            document.getElementById('manualTicketSearch').value = code;
+            document.querySelectorAll('#ticketTableBody tr').forEach(tr => {
+                tr.style.background = tr.dataset.pushid === pushId ? 'rgba(139,92,246,0.10)' : '';
+            });
+        }
+
+        function clearTicketInfo() {
+            document.getElementById('scannedTicketInfo').classList.add('hidden');
+            document.getElementById('manualTicketSearch').value = '';
+            currentDisplayPushId = null;
+            document.querySelectorAll('#ticketTableBody tr').forEach(tr => tr.style.background = '');
+        }
+
+        async function handleManualSearch(e) {
+            const query = e.target.value.trim();
+            if (query.length < 2) {
+                if (query.length === 0) clearTicketInfo();
+                return;
+            }
+            if (/^\d+$/.test(query)) {
+                const result = findTicketByCode(query);
+                if (result) {
+                    currentDisplayPushId = result.pushId;
+                    await displayTicketInfo(result.pushId);
+                    return;
+                }
+            }
+            for (const [pushId, ticket] of Object.entries(allTicketsCache)) {
+                if (ticket.phone === query || ticket.email === query) {
+                    currentDisplayPushId = pushId;
+                    await displayTicketInfo(pushId);
+                    return;
+                }
+            }
+            showToast('Không tìm thấy', `Không có vé khớp với "${query}"`, 'warning', 2000);
+        }
+
+        async function logActivity(type, description, ticketId = null) {
+            try {
+                await database.ref('scannerLogs').push({
+                    timestamp: new Date().toISOString(),
+                    type,
+                    user: currentUser,
+                    role: currentUserRole,
+                    location: currentUserLocation,
+                    description,
+                    ticketId
+                });
+            } catch (err) { console.error(err); }
+        }
+    </script>
+</body>
+</html>
