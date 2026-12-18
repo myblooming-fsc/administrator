@@ -1817,12 +1817,12 @@
                         <div class="pf-top"><b>${pfEsc(p.name || 'Không tên')}</b> <span class="pf-mute">${pfEsc(p.email)}</span>
                             <span class="badge ${st[1]}">${st[0]}</span>${p.reviewedBy ? `<span class="pf-mute"> · ${pfEsc(p.reviewedBy)}</span>` : ''}</div>
                         <div class="pf-line">Cần chuyển: <b>${pfMoney(p.expectedAmount)}</b> · ${(p.ticketIds || []).length} vé · ND: <code>${pfEsc(p.expectedContent)}</code></div>
-                        <div class="pf-line">AI đọc: <b class="${ai.amount == null ? '' : amtOk ? 'pf-ok' : 'pf-bad'}">${ai.amount == null ? 'không rõ số tiền' : pfMoney(ai.amount)}</b>${ai.content ? ` · ND: <code>${pfEsc(ai.content)}</code>` : ''}${ai.receiverName ? ` · ${pfEsc(ai.receiverName)}` : ''}${ai.transactionId ? ` · GD ${pfEsc(ai.transactionId)}` : ''}</div>
+                        <div class="pf-line">AI đọc: <b class="${ai.amount == null ? '' : amtOk ? 'pf-ok' : 'pf-bad'}">${ai.amount == null ? (p.ai ? 'không đọc được số tiền' : 'chưa có kết quả AI') : pfMoney(ai.amount)}</b>${ai.content ? ` · ND: <code>${pfEsc(ai.content)}</code>` : ''}${ai.receiverName ? ` · ${pfEsc(ai.receiverName)}` : ''}${ai.transactionId ? ` · GD ${pfEsc(ai.transactionId)}` : ''}</div>
                         ${p.aiReason ? `<div class="pf-reason">${pfEsc(p.aiReason)}</div>` : ''}
                         <div class="pf-mute">${pfTime(p.createdAt)}</div>
                         <div class="pf-actions">
                             <button class="btn btn-secondary btn-sm" data-pf-view="${p.id}"><i class="fas fa-image"></i> Xem ảnh</button>
-                            ${p.status !== 'approved' ? `<button class="btn btn-success btn-sm" data-approve="${p.id}"><i class="fas fa-check"></i> Xác nhận đã thanh toán</button>` : `<button class="btn btn-secondary btn-sm" data-resend="${p.id}"><i class="fas fa-envelope"></i> Gửi lại email</button>`}
+                            ${p.status !== 'approved' ? `<button class="btn btn-secondary btn-sm" data-reverify="${p.id}"><i class="fas fa-robot"></i> AI đọc lại</button><button class="btn btn-success btn-sm" data-approve="${p.id}"><i class="fas fa-check"></i> Xác nhận đã thanh toán</button>` : `<button class="btn btn-secondary btn-sm" data-resend="${p.id}"><i class="fas fa-envelope"></i> Gửi lại email</button>`}
                             ${p.status !== 'rejected' && p.status !== 'approved' ? `<button class="btn btn-danger btn-sm" data-reject="${p.id}"><i class="fas fa-times"></i> Từ chối</button>` : ''}
                         </div>
                     </div></div>`;
@@ -1857,12 +1857,12 @@
             return changed;
         }
 
-        async function approveProof(id) {
+        async function approveProof(id, silent) {
             const p = allProofs.find(x => x.id === id); if (!p) return;
-            if (!await confirmDialog(`Xác nhận <b>${pfEsc(p.name)}</b> đã chuyển <b>${pfMoney(p.expectedAmount)}</b>? Vé sẽ được kích hoạt và email xác nhận sẽ được gửi.`)) return;
+            if (!silent && !await confirmDialog(`Xác nhận <b>${pfEsc(p.name)}</b> đã chuyển <b>${pfMoney(p.expectedAmount)}</b>? Vé sẽ được kích hoạt và email xác nhận sẽ được gửi.`)) return;
             showLoading('Đang xác nhận…');
             try {
-                const by = currentUser || 'admin', now = nowISO();
+                const by = silent ? 'AI (đọc lại)' : (currentUser || 'admin'), now = nowISO();
                 const ids = p.ticketIds || [];
                 await adminMarkPaid(ids, `Admin ${by} xác nhận thanh toán từ ảnh chuyển khoản.`, by);
                 const upd = { [`paymentProofs/${id}/status`]: 'approved', [`paymentProofs/${id}/reviewedBy`]: by, [`paymentProofs/${id}/reviewedAt`]: now };
@@ -1874,6 +1874,19 @@
                 const sent = await sendOrderEmails(ids);
                 toast(sent ? 'Đã xác nhận và gửi email cho khách.' : 'Đã xác nhận. Email chưa gửi được, hãy bấm "Gửi lại email".', sent ? 'success' : 'warning');
             } catch (e) { toast('Lỗi: ' + e.message, 'error'); } finally { hideLoading(); }
+        }
+
+        async function reverifyProof(id) {
+            showLoading('AI đang đọc lại ảnh…');
+            try {
+                const r = await (await fetch(OTP_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'reverifyProof', proofId: id }) })).json();
+                if (!r.ok) throw new Error(r.message || 'Không đọc lại được');
+                if (!r.verdict) throw new Error('Apps Script chưa là bản mới, hãy Deploy New version.');
+                await db.ref().update({ [`paymentProofs/${id}/ai`]: r.ai || null, [`paymentProofs/${id}/aiReason`]: r.reason || '', [`paymentProofs/${id}/aiVerdict`]: r.verdict, [`paymentProofs/${id}/aiError`]: r.error || null });
+                hideLoading();
+                if (r.verdict === 'approved') { toast('AI xác nhận biên lai khớp, đang kích hoạt vé…', 'success'); await approveProof(id, true); }
+                else toast('AI: ' + (r.reason || r.verdict), r.verdict === 'rejected' ? 'warning' : 'info');
+            } catch (e) { hideLoading(); toast('Lỗi: ' + e.message, 'error'); }
         }
 
         async function rejectProof(id) {
@@ -1918,9 +1931,10 @@
         }
 
         document.addEventListener('click', e => {
-            const t = e.target.closest('[data-pf-view],[data-approve],[data-reject],[data-resend],[data-proof-filter]'); if (!t) return;
+            const t = e.target.closest('[data-pf-view],[data-approve],[data-reverify],[data-reject],[data-resend],[data-proof-filter]'); if (!t) return;
             if (t.dataset.pfView) viewProof(t.dataset.pfView);
             else if (t.dataset.approve) approveProof(t.dataset.approve);
+            else if (t.dataset.reverify) reverifyProof(t.dataset.reverify);
             else if (t.dataset.reject) rejectProof(t.dataset.reject);
             else if (t.dataset.resend) { const p = allProofs.find(x => x.id === t.dataset.resend); showLoading('Đang gửi email…'); sendOrderEmails(p.ticketIds || [], true).then(ok => { hideLoading(); if (ok) toast('Đã gửi lại email.', 'success'); }); }
             else if (t.dataset.proofFilter) { proofFilter = t.dataset.proofFilter; renderProofs(); }
