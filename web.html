@@ -1389,6 +1389,23 @@
             }
         }
     
+        .tk-note{font-size:13px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:10px;line-height:1.6;}
+        .tk-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;}
+        .tk-tools .form-input{flex:1;min-width:140px;}
+        .tk-chk{font-size:12px;color:#475569;display:flex;gap:4px;align-items:center;}
+        .tk-list{max-height:48vh;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;}
+        .tk-group{border-bottom:1px solid #e2e8f0;}
+        .tk-ghead,.tk-order{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;cursor:pointer;font-size:13px;}
+        .tk-ghead{background:#f8fafc;}
+        .tk-order{padding-left:34px;border-top:1px dashed #e2e8f0;}
+        .tk-order .badge{margin-left:auto;white-space:nowrap;}
+        .tk-mute{color:#64748b;font-size:12px;word-break:break-all;}
+        .tk-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;font-size:14px;flex-wrap:wrap;}
+        .tk-prog{margin-top:10px;font-size:13px;color:#2563eb;}
+        .tk-result{margin-top:10px;padding:10px 12px;border-radius:10px;font-size:13px;}
+        .tk-result.ok{background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;}
+        .tk-result.warn{background:#fffbeb;border:1px solid #fde68a;color:#92400e;}
+        .tk-result ul{margin:4px 0 0 16px;list-style:disc;}
         .pf-item{display:flex;gap:14px;padding:14px;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:10px;background:#fff;}
         .pf-thumb{width:84px;height:110px;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;cursor:pointer;background:#f1f5f9;flex-shrink:0;}
         .pf-main{flex:1;min-width:0;font-size:13px;line-height:1.6;}
@@ -1489,6 +1506,7 @@
                         <div class="page-sub">Quản lý và theo dõi tất cả vé</div>
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button class="btn btn-primary" id="openTicketMailBtn"><i class="fas fa-envelope mr-2"></i> Gửi email vé</button>
                         <button class="btn btn-success" id="exportTicketsBtn"><i class="fas fa-file-excel mr-2"></i> Xuất Excel</button>
                         <button class="btn btn-primary" id="downloadAllBtn"><i class="fas fa-download mr-2"></i> Tải toàn bộ</button>
                     </div>
@@ -5545,6 +5563,125 @@
         });
         document.addEventListener('input', e => { if (e.target.id === 'proofSearch') renderProofs(); });
         document.addEventListener('click', e => { if (e.target.closest('#proofClearBtn')) clearProofHistory(); });
+
+        // ============================================================
+        //  GỬI EMAIL VÉ (sau khi gán mã) · nhóm theo người dùng
+        // ============================================================
+        let tkGroups = [], tkSel = new Set();
+        const tkEligible = t => t.paid === true && t.assignedCode && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t.email || '');
+        const tkSent = o => o.tickets.every(t => t.ticketEmailSentAt);
+
+        function tkBuildGroups() {
+            const by = {};
+            allTickets.filter(tkEligible).forEach(t => {
+                const gk = String(t.email).trim().toLowerCase();
+                const g = by[gk] = by[gk] || { key: gk, email: t.email, name: t.name || '', orders: {} };
+                const ok = t.createdAt || 'x';
+                (g.orders[ok] = g.orders[ok] || { key: gk + '|' + ok, createdAt: t.createdAt, tickets: [] }).tickets.push(t);
+            });
+            return Object.values(by).map(g => ({ ...g, orders: Object.values(g.orders).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))) }))
+                .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+        }
+
+        function tkCounts() {
+            let emails = 0, tickets = 0;
+            tkGroups.forEach(g => { const n = g.orders.filter(o => tkSel.has(o.key)); if (n.length) { emails++; tickets += n.reduce((s, o) => s + o.tickets.length, 0); } });
+            return { emails, tickets };
+        }
+
+        function tkRender() {
+            const root = document.getElementById('tkRoot'); if (!root) return;
+            const q = (document.getElementById('tkSearch').value || '').trim().toLowerCase();
+            const onlyNew = document.getElementById('tkOnlyNew').checked;
+            const list = tkGroups.filter(g => !q || (g.name + ' ' + g.email).toLowerCase().includes(q))
+                .map(g => ({ ...g, shown: g.orders.filter(o => !onlyNew || !tkSent(o)) })).filter(g => g.shown.length);
+            document.getElementById('tkList').innerHTML = list.length ? list.map(g => {
+                const sel = g.shown.filter(o => tkSel.has(o.key)).length;
+                const nt = g.shown.reduce((s, o) => s + o.tickets.length, 0);
+                return `<div class="tk-group"><label class="tk-ghead"><input type="checkbox" data-tk-group="${pfEsc(g.key)}" ${sel === g.shown.length ? 'checked' : ''} ${sel > 0 && sel < g.shown.length ? 'data-ind="1"' : ''}>
+                    <div><b>${pfEsc(g.name || 'Không tên')}</b><div class="tk-mute">${pfEsc(g.email)} · ${nt} vé · ${g.shown.length} đơn</div></div></label>
+                    ${g.shown.map(o => `<label class="tk-order"><input type="checkbox" data-tk-order="${pfEsc(o.key)}" ${tkSel.has(o.key) ? 'checked' : ''}>
+                        <div><div>${pfTime(o.createdAt)} · ${o.tickets.length} vé · ${pfMoney(o.tickets.reduce((s, t) => s + (t.finalPrice || 0), 0))}</div>
+                        <div class="tk-mute">${o.tickets.map(t => pfEsc(t.assignedCode)).join(', ')}</div></div>
+                        ${tkSent(o) ? `<span class="badge badge-success">Đã gửi ${pfTime(o.tickets[0].ticketEmailSentAt)}</span>` : '<span class="badge badge-warning">Chưa gửi</span>'}</label>`).join('')}</div>`;
+            }).join('') : '<div class="pf-empty">Không có vé nào đủ điều kiện.</div>';
+            root.querySelectorAll('input[data-ind]').forEach(c => c.indeterminate = true);
+            const c = tkCounts();
+            document.getElementById('tkCount').innerHTML = `Sẽ gửi <b>${c.emails}</b> email · <b>${c.tickets}</b> vé`;
+            document.getElementById('tkSendBtn').disabled = !c.emails;
+        }
+
+        async function openTicketMailModal() {
+            if (!allTickets.length) return toast('Chưa có dữ liệu vé, hãy thử lại sau giây lát.', 'warning');
+            tkGroups = tkBuildGroups();
+            tkSel = new Set();
+            tkGroups.forEach(g => g.orders.forEach(o => { if (!tkSent(o)) tkSel.add(o.key); }));
+            const notReady = allTickets.filter(t => !tkEligible(t)).length;
+            const body = `<div id="tkRoot">
+                <div class="tk-note">Chỉ liệt kê vé <b>đã thanh toán, đã gán mã và có email</b>. ${notReady} vé khác chưa đủ điều kiện. Mỗi người dùng nhận <b>một email</b> gồm tất cả đơn bạn chọn, kèm PDF riêng từng đơn.</div>
+                <div class="tk-tools"><input id="tkSearch" class="form-input" placeholder="Tìm tên, email…">
+                    <label class="tk-chk"><input type="checkbox" id="tkOnlyNew" checked> Chỉ đơn chưa gửi</label>
+                    <button class="btn btn-secondary btn-sm" id="tkAll">Chọn tất cả</button><button class="btn btn-secondary btn-sm" id="tkNone">Bỏ chọn</button></div>
+                <div id="tkList" class="tk-list"></div>
+                <div class="tk-foot"><div id="tkCount"></div><button class="btn btn-primary" id="tkSendBtn"><i class="fas fa-paper-plane mr-2"></i> Gửi email</button></div>
+                <div id="tkResult"></div></div>`;
+            openModal({ title: 'Gửi email vé BLOOMING', body, hideConfirm: true, cancelText: 'Đóng', size: 'wide' }).catch(() => {});
+            tkRender();
+        }
+
+        document.addEventListener('change', e => {
+            const t = e.target; if (!document.getElementById('tkRoot') || !t.closest('#tkRoot')) return;
+            if (t.dataset.tkOrder) { t.checked ? tkSel.add(t.dataset.tkOrder) : tkSel.delete(t.dataset.tkOrder); tkRender(); }
+            else if (t.dataset.tkGroup) {
+                const onlyNew = document.getElementById('tkOnlyNew').checked;
+                const g = tkGroups.find(x => x.key === t.dataset.tkGroup);
+                g.orders.filter(o => !onlyNew || !tkSent(o)).forEach(o => t.checked ? tkSel.add(o.key) : tkSel.delete(o.key)); tkRender();
+            } else if (t.id === 'tkOnlyNew') tkRender();
+        });
+        document.addEventListener('input', e => { if (e.target.id === 'tkSearch') tkRender(); });
+        document.addEventListener('click', e => {
+            if (e.target.closest('#openTicketMailBtn')) return openTicketMailModal();
+            if (!e.target.closest('#tkRoot')) return;
+            if (e.target.closest('#tkAll')) { tkGroups.forEach(g => g.orders.forEach(o => { if (!document.getElementById('tkOnlyNew').checked || !tkSent(o)) tkSel.add(o.key); })); tkRender(); }
+            else if (e.target.closest('#tkNone')) { tkSel.clear(); tkRender(); }
+            else if (e.target.closest('#tkSendBtn')) tkSend();
+        });
+
+        async function tkSend() {
+            const plan = tkGroups.map(g => ({ g, orders: g.orders.filter(o => tkSel.has(o.key)) })).filter(x => x.orders.length);
+            if (!plan.length) return;
+            const c = tkCounts();
+            if (!confirm(`Gửi ${c.emails} email (${c.tickets} vé)?`)) return;
+            const btn = document.getElementById('tkSendBtn'), res = document.getElementById('tkResult');
+            btn.disabled = true;
+            const st = (await db.ref('settings').once('value')).val() || {};
+            const ok = [], fail = []; let sentTickets = 0;
+            for (let i = 0; i < plan.length; i++) {
+                const { g, orders } = plan[i];
+                const ts = orders.flatMap(o => o.tickets);
+                res.innerHTML = `<div class="tk-prog"><i class="fas fa-spinner fa-spin"></i> Đang gửi ${i + 1}/${plan.length}: ${pfEsc(g.email)}…</div>`;
+                try {
+                    const r = await (await fetch(OTP_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({
+                        action: 'sendTickets', ticketIds: ts.map(t => t.id),
+                        tickets: ts.map(t => ({ id: t.id, name: t.name, phone: t.phone, email: t.email, paid: t.paid, assignedCode: t.assignedCode, originalPrice: t.originalPrice, finalPrice: t.finalPrice,
+                            couponCode: t.couponCode || '', createdAt: t.createdAt, paidAt: t.paidAt || '', paymentMethod: t.paymentMethod, transferContent: t.transferContent || '', transferSuffix: t.transferSuffix || '' })),
+                        event: st.eventInfo || {}, bank: { accountName: (st.bankTransferInfo || {}).accountName, bankName: (st.bankTransferInfo || {}).bankName } }) })).json();
+                    if (!r.ok) throw new Error(r.message || 'Gửi thất bại');
+                    const now = nowISO(), upd = {};
+                    ts.forEach(t => { upd[`tickets/${t.id}/ticketEmailSentAt`] = now; });
+                    await db.ref().update(upd);
+                    orders.forEach(o => tkSel.delete(o.key));
+                    ok.push({ email: g.email, n: r.tickets, pdf: r.pdf, pdfFailed: r.pdfFailed }); sentTickets += r.tickets || ts.length;
+                } catch (e) { fail.push({ email: g.email, msg: e.message || String(e) }); }
+            }
+            try { await logActivity('ticket_email', `Gửi email vé: ${ok.length} email thành công, ${fail.length} lỗi (${sentTickets} vé)`); } catch (_) {}
+            res.innerHTML = `<div class="tk-result ${fail.length ? 'warn' : 'ok'}"><b>Hoàn tất:</b> đã gửi ${ok.length}/${plan.length} email (${sentTickets} vé).` +
+                (ok.some(x => x.pdfFailed) ? '<div>Một số email chưa tạo được PDF đính kèm.</div>' : '') +
+                (fail.length ? `<div style="margin-top:6px;"><b>Lỗi ${fail.length} email:</b><ul>${fail.map(f => `<li>${pfEsc(f.email)}: ${pfEsc(f.msg)}</li>`).join('')}</ul></div>` : '') + '</div>';
+            toast(fail.length ? `Gửi ${ok.length} email, lỗi ${fail.length}.` : `Đã gửi ${ok.length} email (${sentTickets} vé).`, fail.length ? 'warning' : 'success');
+            // làm mới danh sách: các đơn vừa gửi sẽ hiện "Đã gửi"
+            setTimeout(() => { tkGroups = tkBuildGroups(); tkRender(); }, 800);
+        }
 
         // ============================================================
         //  NAVIGATION
