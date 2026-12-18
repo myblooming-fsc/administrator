@@ -1388,6 +1388,22 @@
                 height: 24px;
             }
         }
+    
+        .pf-item{display:flex;gap:14px;padding:14px;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:10px;background:#fff;}
+        .pf-thumb{width:84px;height:110px;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;cursor:pointer;background:#f1f5f9;flex-shrink:0;}
+        .pf-main{flex:1;min-width:0;font-size:13px;line-height:1.6;}
+        .pf-top{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;}
+        .pf-mute{color:#64748b;font-size:12px;}
+        .pf-line code{background:#f1f5f9;padding:1px 5px;border-radius:4px;font-size:12px;word-break:break-all;}
+        .pf-ok{color:#16a34a;}.pf-bad{color:#dc2626;}
+        .pf-reason{margin:4px 0;padding:6px 10px;border-radius:8px;background:#fffbeb;color:#92400e;font-size:12px;}
+        .pf-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+        .pf-empty{padding:30px;text-align:center;color:#94a3b8;}
+        .pf-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;}
+        .pf-chips button{border:1px solid #e2e8f0;background:#fff;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:600;color:#475569;cursor:pointer;}
+        .pf-chips button.active{background:#2563eb;color:#fff;border-color:#2563eb;}
+        .pf-chips .c{opacity:.7;margin-left:4px;}
+        .proof-badge{display:none;background:#ef4444;color:#fff;border-radius:999px;font-size:10px;padding:1px 7px;margin-left:6px;}
     </style>
 </head>
 <body>
@@ -1446,6 +1462,7 @@
             </div>
             <div style="padding:6px 0;">
                 <a href="#" class="nav-item active" data-tab="tickets"><i class="fas fa-ticket-alt"></i> <span>Quản lý vé</span></a>
+                <a href="#" class="nav-item" data-tab="proofs"><i class="fas fa-receipt"></i> <span>Chuyển khoản</span><span class="proof-badge"></span></a>
                 <a href="#" class="nav-item" data-tab="checkin"><i class="fas fa-qrcode"></i> <span>Check-in</span></a>
                 <a href="#" class="nav-item" data-tab="ticket-sale"><i class="fas fa-hand-holding-usd"></i> <span>Bán vé</span></a>
                 <a href="#" class="nav-item" data-tab="admins"><i class="fas fa-users-cog"></i> <span>Admin</span></a>
@@ -1920,6 +1937,23 @@
                         <button class="btn btn-danger" id="deleteSelectedBtn"><i class="fas fa-trash-alt mr-2"></i> Xóa đã chọn</button>
                         <button class="btn btn-danger" id="deleteAllBtn"><i class="fas fa-exclamation-triangle mr-2"></i> Xóa toàn bộ</button>
                     </div>
+                </div>
+            </div>
+
+            <!-- ===== PROOFS ===== -->
+            <div class="section hidden" id="section-proofs">
+                <div class="page-header">
+                    <div><div class="page-title"><i class="fas fa-receipt text-green-600 mr-2"></i>Chuyển khoản</div><div class="page-sub">Ảnh biên lai khách tải lên và kết quả AI đối chiếu</div></div>
+                </div>
+                <div class="card">
+                    <div class="pf-chips">
+                        <button data-proof-filter="review">Chờ duyệt<span class="c">0</span></button>
+                        <button data-proof-filter="approved">Đã xác nhận<span class="c">0</span></button>
+                        <button data-proof-filter="rejected">Từ chối<span class="c">0</span></button>
+                        <button data-proof-filter="all">Tất cả<span class="c">0</span></button>
+                    </div>
+                    <input id="proofSearch" class="form-input" placeholder="Tìm theo tên, email, nội dung CK…" style="margin-bottom:14px;">
+                    <div id="proofList"></div>
                 </div>
             </div>
 
@@ -3300,6 +3334,7 @@
                     `Thanh toán hàng loạt vé ${tid} (${pm})`, tid);
                 selectedTicketIds = [];
                 toast('Thanh toán thành công!', 'success');
+                if (pm === 'transfer') sendOrderEmails(ids).then(ok => { if (ok) toast('Đã gửi email xác nhận cho khách.', 'success'); });
             } catch (_) { toast('Lỗi!', 'error'); } finally { hideLoading(); }
         });
 
@@ -5300,6 +5335,161 @@
                 hideLoading(); }
         });
 
+
+        // ============================================================
+        //  CHUYỂN KHOẢN · ẢNH BIÊN LAI + AI
+        // ============================================================
+        const OTP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzZI1uyaF6fx7PRLvrCVweioicmB6JW2xZabGXmS8af8Jc21LDGK9gNn9nAQICuBIFI/exec';
+        let allProofs = [];
+        let proofFilter = 'review';
+        const pfEsc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const pfMoney = n => (Number(n) || 0).toLocaleString('vi-VN') + 'đ';
+        const pfTime = iso => { try { const d = new Date(iso); const p = n => String(n).padStart(2, '0'); return `${p(d.getHours())}:${p(d.getMinutes())} ${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`; } catch (_) { return ''; } };
+        const PF_STATUS = { review: ['Chờ duyệt', 'badge-warning'], approved: ['Đã xác nhận', 'badge-success'], rejected: ['Từ chối', 'badge-danger'] };
+
+        function loadProofs() {
+            db.ref('paymentProofs').on('value', snap => {
+                const d = snap.val() || {};
+                allProofs = Object.keys(d).map(id => ({ id, ...d[id] })).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+                const n = allProofs.filter(p => p.status === 'review').length;
+                document.querySelectorAll('.proof-badge').forEach(b => { b.textContent = n; b.style.display = n ? 'inline-block' : 'none'; });
+                renderProofs();
+            });
+        }
+
+        function renderProofs() {
+            const box = document.getElementById('proofList');
+            if (!box) return;
+            const cnt = s => allProofs.filter(p => s === 'all' || p.status === s).length;
+            document.querySelectorAll('[data-proof-filter]').forEach(b => {
+                const f = b.dataset.proofFilter;
+                b.classList.toggle('active', f === proofFilter);
+                b.querySelector('.c').textContent = cnt(f);
+            });
+            const q = (document.getElementById('proofSearch')?.value || '').trim().toLowerCase();
+            const list = allProofs.filter(p => (proofFilter === 'all' || p.status === proofFilter) &&
+                (!q || [p.name, p.email, p.expectedContent].join(' ').toLowerCase().includes(q)));
+            if (!list.length) { box.innerHTML = '<div class="pf-empty">Không có ảnh chuyển khoản nào.</div>'; return; }
+            box.innerHTML = list.map(p => {
+                const ai = p.ai || {};
+                const st = PF_STATUS[p.status] || [p.status, 'badge-neutral'];
+                const amtOk = ai.amount != null && Number(ai.amount) === Number(p.expectedAmount);
+                return `<div class="pf-item">
+                    <img class="pf-thumb" src="${pfEsc(p.thumb || '')}" alt="" data-pf-view="${p.id}">
+                    <div class="pf-main">
+                        <div class="pf-top"><b>${pfEsc(p.name || 'Không tên')}</b> <span class="pf-mute">${pfEsc(p.email)}</span>
+                            <span class="badge ${st[1]}">${st[0]}</span>${p.reviewedBy ? `<span class="pf-mute"> · ${pfEsc(p.reviewedBy)}</span>` : ''}</div>
+                        <div class="pf-line">Cần chuyển: <b>${pfMoney(p.expectedAmount)}</b> · ${(p.ticketIds || []).length} vé · ND: <code>${pfEsc(p.expectedContent)}</code></div>
+                        <div class="pf-line">AI đọc: <b class="${ai.amount == null ? '' : amtOk ? 'pf-ok' : 'pf-bad'}">${ai.amount == null ? 'không rõ số tiền' : pfMoney(ai.amount)}</b>${ai.content ? ` · ND: <code>${pfEsc(ai.content)}</code>` : ''}${ai.receiverName ? ` · ${pfEsc(ai.receiverName)}` : ''}${ai.transactionId ? ` · GD ${pfEsc(ai.transactionId)}` : ''}</div>
+                        ${p.aiReason ? `<div class="pf-reason">${pfEsc(p.aiReason)}</div>` : ''}
+                        <div class="pf-mute">${pfTime(p.createdAt)}</div>
+                        <div class="pf-actions">
+                            <button class="btn btn-secondary btn-sm" data-pf-view="${p.id}"><i class="fas fa-image"></i> Xem ảnh</button>
+                            ${p.status !== 'approved' ? `<button class="btn btn-success btn-sm" data-approve="${p.id}"><i class="fas fa-check"></i> Xác nhận đã thanh toán</button>` : `<button class="btn btn-secondary btn-sm" data-resend="${p.id}"><i class="fas fa-envelope"></i> Gửi lại email</button>`}
+                            ${p.status !== 'rejected' && p.status !== 'approved' ? `<button class="btn btn-danger btn-sm" data-reject="${p.id}"><i class="fas fa-times"></i> Từ chối</button>` : ''}
+                        </div>
+                    </div></div>`;
+            }).join('');
+        }
+
+        async function viewProof(id) {
+            const p = allProofs.find(x => x.id === id); if (!p) return;
+            let img = '';
+            try { img = (await db.ref('paymentProofImages/' + id).once('value')).val() || ''; } catch (_) {}
+            const ai = p.ai || {};
+            const rows = [['Người đặt', p.name], ['Email', p.email], ['Số tiền cần chuyển', pfMoney(p.expectedAmount)], ['Nội dung cần có', p.expectedContent],
+                ['AI: số tiền', ai.amount == null ? '—' : pfMoney(ai.amount)], ['AI: nội dung', ai.content], ['AI: người nhận', [ai.receiverName, ai.receiverAccount, ai.bank].filter(Boolean).join(' · ')],
+                ['AI: mã giao dịch', ai.transactionId], ['AI: thời gian GD', ai.datetime], ['AI: độ tin cậy', ai.confidence != null ? Math.round(ai.confidence * 100) + '%' : ''],
+                ['AI: ghi chú', ai.notes], ['Kết luận', p.aiReason]].filter(r => r[1]);
+            const body = `<div class="pf-modal">${img ? `<a href="${img}" target="_blank" rel="noopener"><img src="${img}" alt="Biên lai" style="max-width:100%;max-height:60vh;display:block;margin:0 auto 12px;border-radius:10px;border:1px solid #e2e8f0;"></a>` : '<p>Không tải được ảnh.</p>'}
+                <table style="width:100%;font-size:13px;">${rows.map(r => `<tr><td style="padding:4px 8px 4px 0;color:#64748b;white-space:nowrap;vertical-align:top;">${r[0]}</td><td style="padding:4px 0;font-weight:600;word-break:break-word;">${pfEsc(r[1])}</td></tr>`).join('')}</table></div>`;
+            try { await openModal({ title: 'Ảnh chuyển khoản', body, hideConfirm: true, cancelText: 'Đóng', size: 'wide' }); } catch (_) {}
+        }
+
+        async function adminMarkPaid(ticketIds, note, by) {
+            const now = nowISO(), upd = {}; const changed = [];
+            for (const id of ticketIds) {
+                const t = (await db.ref('tickets/' + id).once('value')).val();
+                if (!t || t.paid) continue;
+                const log = Array.isArray(t.activityLog) ? t.activityLog.slice() : [];
+                log.push({ type: 'payment_confirmed', timestamp: now, description: note });
+                upd[`tickets/${id}/paid`] = true; upd[`tickets/${id}/paidAt`] = now; upd[`tickets/${id}/paymentMethod`] = 'bank_transfer';
+                upd[`tickets/${id}/paymentVerifiedBy`] = by; upd[`tickets/${id}/activityLog`] = log; changed.push(id);
+            }
+            if (Object.keys(upd).length) await db.ref().update(upd);
+            return changed;
+        }
+
+        async function approveProof(id) {
+            const p = allProofs.find(x => x.id === id); if (!p) return;
+            if (!await confirmDialog(`Xác nhận <b>${pfEsc(p.name)}</b> đã chuyển <b>${pfMoney(p.expectedAmount)}</b>? Vé sẽ được kích hoạt và email xác nhận sẽ được gửi.`)) return;
+            showLoading('Đang xác nhận…');
+            try {
+                const by = currentUser || 'admin', now = nowISO();
+                const ids = p.ticketIds || [];
+                await adminMarkPaid(ids, `Admin ${by} xác nhận thanh toán từ ảnh chuyển khoản.`, by);
+                const upd = { [`paymentProofs/${id}/status`]: 'approved', [`paymentProofs/${id}/reviewedBy`]: by, [`paymentProofs/${id}/reviewedAt`]: now };
+                ids.forEach(t => { upd[`tickets/${t}/proofStatus`] = 'approved'; upd[`tickets/${t}/proofReason`] = null; });
+                const tx = p.ai && p.ai.transactionId ? String(p.ai.transactionId).replace(/[.#$\/\[\]\s]/g, '_').slice(0, 80) : '';
+                if (tx) upd['usedTransactions/' + tx] = { orderKey: p.orderKey, proofId: id, at: now };
+                await db.ref().update(upd);
+                for (const t of ids) await logActivity('ticket_paid', `Xác nhận thanh toán vé ${t} từ ảnh chuyển khoản`, t);
+                const sent = await sendOrderEmails(ids);
+                toast(sent ? 'Đã xác nhận và gửi email cho khách.' : 'Đã xác nhận. Email chưa gửi được, hãy bấm "Gửi lại email".', sent ? 'success' : 'warning');
+            } catch (e) { toast('Lỗi: ' + e.message, 'error'); } finally { hideLoading(); }
+        }
+
+        async function rejectProof(id) {
+            const p = allProofs.find(x => x.id === id); if (!p) return;
+            try {
+                await openModal({ title: 'Từ chối ảnh chuyển khoản', confirmText: 'Từ chối', confirmClass: 'btn-danger',
+                    body: `<p style="margin-bottom:8px;">Khách sẽ thấy lý do này và có thể tải ảnh khác.</p><input id="pfRejectReason" class="form-input" placeholder="Lý do (ví dụ: ảnh bị cắt, chưa thấy giao dịch…)" value="Ảnh chưa hợp lệ, vui lòng tải lại ảnh biên lai rõ ràng.">` });
+            } catch (_) { return; }
+            const reason = (document.getElementById('pfRejectReason')?.value || '').trim() || 'Ảnh chưa hợp lệ.';
+            showLoading('Đang cập nhật…');
+            try {
+                const upd = { [`paymentProofs/${id}/status`]: 'rejected', [`paymentProofs/${id}/reviewedBy`]: currentUser || 'admin', [`paymentProofs/${id}/reviewedAt`]: nowISO(), [`paymentProofs/${id}/aiReason`]: reason };
+                (p.ticketIds || []).forEach(t => { upd[`tickets/${t}/proofStatus`] = 'rejected'; upd[`tickets/${t}/proofReason`] = reason; });
+                await db.ref().update(upd);
+                await logActivity('proof_rejected', `Từ chối ảnh chuyển khoản của ${p.name || p.email}: ${reason}`);
+                toast('Đã từ chối.', 'success');
+            } catch (e) { toast('Lỗi: ' + e.message, 'error'); } finally { hideLoading(); }
+        }
+
+        // Gửi email xác nhận đặt vé cho các vé đã thanh toán (nhóm theo email + thời điểm đặt)
+        async function sendOrderEmails(ticketIds, force) {
+            try {
+                const tickets = [];
+                for (const id of ticketIds) { const t = (await db.ref('tickets/' + id).once('value')).val(); if (t && t.paid && t.email && (force || !t.confirmEmailSentAt)) tickets.push({ id, ...t }); }
+                if (!tickets.length) return true;
+                const groups = {};
+                tickets.forEach(t => (groups[t.email + '|' + t.createdAt] = groups[t.email + '|' + t.createdAt] || []).push(t));
+                const st = (await db.ref('settings').once('value')).val() || {};
+                for (const g of Object.values(groups)) {
+                    const r = await fetch(OTP_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({
+                        action: 'orderConfirmed', ticketIds: g.map(t => t.id),
+                        tickets: g.map(t => ({ id: t.id, name: t.name, phone: t.phone, email: t.email, assignedCode: t.assignedCode || '', originalPrice: t.originalPrice, finalPrice: t.finalPrice,
+                            couponCode: t.couponCode || '', createdAt: t.createdAt, paidAt: t.paidAt || '', paymentMethod: t.paymentMethod, transferContent: t.transferContent || '', transferSuffix: t.transferSuffix || '' })),
+                        event: st.eventInfo || {}, bank: { accountName: (st.bankTransferInfo || {}).accountName, bankName: (st.bankTransferInfo || {}).bankName } }) });
+                    const j = await r.json();
+                    if (!j.ok) throw new Error(j.message || 'Gửi email thất bại');
+                    const upd = {}; g.forEach(t => { upd[`tickets/${t.id}/confirmEmailSentAt`] = nowISO(); });
+                    await db.ref().update(upd);
+                }
+                return true;
+            } catch (e) { console.error(e); toast('Gửi email lỗi: ' + e.message, 'warning'); return false; }
+        }
+
+        document.addEventListener('click', e => {
+            const t = e.target.closest('[data-pf-view],[data-approve],[data-reject],[data-resend],[data-proof-filter]'); if (!t) return;
+            if (t.dataset.pfView) viewProof(t.dataset.pfView);
+            else if (t.dataset.approve) approveProof(t.dataset.approve);
+            else if (t.dataset.reject) rejectProof(t.dataset.reject);
+            else if (t.dataset.resend) { const p = allProofs.find(x => x.id === t.dataset.resend); showLoading('Đang gửi email…'); sendOrderEmails(p.ticketIds || [], true).then(ok => { hideLoading(); if (ok) toast('Đã gửi lại email.', 'success'); }); }
+            else if (t.dataset.proofFilter) { proofFilter = t.dataset.proofFilter; renderProofs(); }
+        });
+        document.addEventListener('input', e => { if (e.target.id === 'proofSearch') renderProofs(); });
+
         // ============================================================
         //  NAVIGATION
         // ============================================================
@@ -5314,6 +5504,7 @@
                 if (tab === 'settings') { setTimeout(loadTicketCodes, 300);
                     setTimeout(loadCoupons, 400); }
                 if (tab === 'users') debouncedRenderUsers();
+                if (tab === 'proofs') renderProofs();
                 if (tab === 'checkin') { loadTickets();
                     renderCheckinTable(); }
                 if (tab === 'ticket-sale') { loadPoolAndCapacitySale();
@@ -5360,6 +5551,7 @@
                 document.getElementById('adminInterface').style.display = 'flex';
                 await loadTicketPrice();
                 loadTickets();
+                loadProofs();
                 loadAdmins();
                 loadUsers();
                 loadPasswordResets();
@@ -5425,6 +5617,7 @@
                         document.getElementById('adminInterface').style.display = 'flex';
                         loadTicketPrice();
                         loadTickets();
+                        loadProofs();
                         loadAdmins();
                         loadUsers();
                         loadPasswordResets();
