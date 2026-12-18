@@ -1944,6 +1944,7 @@
             <div class="section hidden" id="section-proofs">
                 <div class="page-header">
                     <div><div class="page-title"><i class="fas fa-receipt text-green-600 mr-2"></i>Chuyển khoản</div><div class="page-sub">Ảnh biên lai khách tải lên và kết quả AI đối chiếu</div></div>
+                    <button class="btn btn-danger" id="proofClearBtn" style="display:none;"><i class="fas fa-trash mr-2"></i> Xóa lịch sử</button>
                 </div>
                 <div class="card">
                     <div class="pf-chips">
@@ -5341,6 +5342,7 @@
         // ============================================================
         const OTP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzZI1uyaF6fx7PRLvrCVweioicmB6JW2xZabGXmS8af8Jc21LDGK9gNn9nAQICuBIFI/exec';
         let allProofs = [];
+        const isSuperAdmin = () => true; // mọi admin đều được xóa
         let proofFilter = 'review';
         const pfEsc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const pfMoney = n => (Number(n) || 0).toLocaleString('vi-VN') + 'đ';
@@ -5360,6 +5362,7 @@
         function renderProofs() {
             const box = document.getElementById('proofList');
             if (!box) return;
+            const clr = document.getElementById('proofClearBtn'); if (clr) clr.style.display = isSuperAdmin() ? '' : 'none';
             const cnt = s => allProofs.filter(p => s === 'all' || p.status === s).length;
             document.querySelectorAll('[data-proof-filter]').forEach(b => {
                 const f = b.dataset.proofFilter;
@@ -5386,7 +5389,7 @@
                         <div class="pf-actions">
                             <button class="btn btn-secondary btn-sm" data-pf-view="${p.id}"><i class="fas fa-image"></i> Xem ảnh</button>
                             ${p.status !== 'approved' ? `<button class="btn btn-secondary btn-sm" data-reverify="${p.id}"><i class="fas fa-robot"></i> AI đọc lại</button><button class="btn btn-success btn-sm" data-approve="${p.id}"><i class="fas fa-check"></i> Xác nhận đã thanh toán</button>` : `<button class="btn btn-secondary btn-sm" data-resend="${p.id}"><i class="fas fa-envelope"></i> Gửi lại email</button>`}
-                            ${p.status !== 'rejected' && p.status !== 'approved' ? `<button class="btn btn-danger btn-sm" data-reject="${p.id}"><i class="fas fa-times"></i> Từ chối</button>` : ''}
+                            ${isSuperAdmin() ? `<button class="btn btn-danger btn-sm" data-pf-del="${p.id}"><i class="fas fa-trash"></i> Xóa</button>` : ''}${p.status !== 'rejected' && p.status !== 'approved' ? `<button class="btn btn-danger btn-sm" data-reject="${p.id}"><i class="fas fa-times"></i> Từ chối</button>` : ''}
                         </div>
                     </div></div>`;
             }).join('');
@@ -5452,6 +5455,43 @@
             } catch (e) { hideLoading(); toast('Lỗi: ' + e.message, 'error'); }
         }
 
+        async function deleteProofs(ids) {
+            const upd = {};
+            for (const id of ids) {
+                upd['paymentProofs/' + id] = null; upd['paymentProofImages/' + id] = null;
+                const p = allProofs.find(x => x.id === id);
+                (p && p.ticketIds || []).forEach(t => {
+                    const tk = (typeof allTickets !== 'undefined' ? allTickets : []).find(x => x.id === t);
+                    if (tk && tk.proofId === id) { upd[`tickets/${t}/proofId`] = null; upd[`tickets/${t}/proofStatus`] = null; upd[`tickets/${t}/proofReason`] = null; upd[`tickets/${t}/proofAt`] = null; }
+                });
+            }
+            await db.ref().update(upd);
+        }
+
+        async function deleteOneProof(id) {
+            if (!isSuperAdmin()) return toast('Chỉ super admin được xóa.', 'error');
+            if (!await confirmDialog('Xóa ảnh chuyển khoản này? Không thể hoàn tác.')) return;
+            showLoading('Đang xóa…');
+            try { await deleteProofs([id]); await logActivity('proof_deleted', 'Xóa 1 ảnh chuyển khoản'); toast('Đã xóa.', 'success'); }
+            catch (e) { toast('Lỗi: ' + e.message, 'error'); } finally { hideLoading(); }
+        }
+
+        async function clearProofHistory() {
+            if (!isSuperAdmin()) return toast('Chỉ super admin được xóa.', 'error');
+            try {
+                await openModal({ title: 'Xóa lịch sử chuyển khoản', confirmText: 'Xóa', confirmClass: 'btn-danger',
+                    body: `<p style="margin-bottom:10px;">Xóa vĩnh viễn ảnh biên lai và kết quả AI. Vé và trạng thái thanh toán <b>không bị ảnh hưởng</b>.</p>
+                        <select id="pfClearMode" class="form-select"><option value="done">Chỉ ảnh đã xử lý (đã xác nhận + từ chối), giữ ảnh chờ duyệt</option><option value="all">Tất cả (gồm cả ảnh chờ duyệt)</option></select>` });
+            } catch (_) { return; }
+            const mode = document.getElementById('pfClearMode')?.value || 'done';
+            const ids = allProofs.filter(p => mode === 'all' || p.status !== 'review').map(p => p.id);
+            if (!ids.length) return toast('Không có gì để xóa.', 'info');
+            if (!await confirmDialog(`Xóa ${ids.length} ảnh chuyển khoản? Không thể hoàn tác!`)) return;
+            showLoading('Đang xóa…');
+            try { await deleteProofs(ids); await logActivity('proof_deleted', `Xóa ${ids.length} ảnh chuyển khoản`); toast(`Đã xóa ${ids.length} ảnh.`, 'success'); }
+            catch (e) { toast('Lỗi: ' + e.message, 'error'); } finally { hideLoading(); }
+        }
+
         async function rejectProof(id) {
             const p = allProofs.find(x => x.id === id); if (!p) return;
             try {
@@ -5494,8 +5534,9 @@
         }
 
         document.addEventListener('click', e => {
-            const t = e.target.closest('[data-pf-view],[data-approve],[data-reverify],[data-reject],[data-resend],[data-proof-filter]'); if (!t) return;
+            const t = e.target.closest('[data-pf-view],[data-pf-del],[data-approve],[data-reverify],[data-reject],[data-resend],[data-proof-filter]'); if (!t) return;
             if (t.dataset.pfView) viewProof(t.dataset.pfView);
+            else if (t.dataset.pfDel) deleteOneProof(t.dataset.pfDel);
             else if (t.dataset.approve) approveProof(t.dataset.approve);
             else if (t.dataset.reverify) reverifyProof(t.dataset.reverify);
             else if (t.dataset.reject) rejectProof(t.dataset.reject);
@@ -5503,6 +5544,7 @@
             else if (t.dataset.proofFilter) { proofFilter = t.dataset.proofFilter; renderProofs(); }
         });
         document.addEventListener('input', e => { if (e.target.id === 'proofSearch') renderProofs(); });
+        document.addEventListener('click', e => { if (e.target.closest('#proofClearBtn')) clearProofHistory(); });
 
         // ============================================================
         //  NAVIGATION
